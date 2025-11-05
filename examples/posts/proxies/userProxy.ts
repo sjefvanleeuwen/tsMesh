@@ -8,7 +8,7 @@
  * const user = await userService.getById({ id: 1 })
  */
 
-import { createServiceProxyFactory } from '../../packages/runtime/src/index'
+import { createServiceProxyFactory } from '../../../packages/runtime/src/index'
 
 /**
  * User entity type

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>tsMesh Social Network</title>
+    <link rel="stylesheet" href="app.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <div class="header-content">
+                <div>
+                    <h1>🌐 tsMesh Social Network</h1>
+                </div>
+                <div class="nav-buttons">
+                    <span id="statusBadge" class="status-badge disconnected">Disconnected</span>
+                    <button class="secondary" onclick="window.location.href='/'; return false;">← Back to Dashboard</button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        <div id="errorBox" style="display: none;" class="error-box"></div>
+
+        <div class="main">
+            <!-- Sidebar: Users List -->
+            <div class="sidebar">
+                <h2>👥 Users</h2>
+                <ul class="user-list" id="usersList">
+                    <li class="empty-state"><p>Loading users...</p></li>
+                </ul>
+            </div>
+
+            <!-- Main: Feed & Compose -->
+            <div class="feed">
+                <!-- Compose Post -->
+                <div class="compose-box">
+                    <h3>✍️ Write a Post</h3>
+                    <div class="form-group">
+                        <label for="authorSelect">Post as:</label>
+                        <select id="authorSelect">
+                            <option value="">Select a user...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="postTitle">Title</label>
+                        <input type="text" id="postTitle" placeholder="What's on your mind?">
+                    </div>
+                    <div class="form-group">
+                        <label for="postContent">Content</label>
+                        <textarea id="postContent" placeholder="Share your thoughts..."></textarea>
+                    </div>
+                    <div class="button-group">
+                        <button onclick="publishPost()">📤 Publish</button>
+                    </div>
+                </div>
+
+                <!-- Posts Feed -->
+                <div class="posts-container" id="postsFeed">
+                    <div class="loading">Loading posts...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Load built package bundles -->
+    <script src="/packages/transports/dist/tsMesh-transports.umd.js"></script>
+    <script src="/packages/runtime/dist/tsMesh-runtime.umd.js"></script>
+
+    <script src="app.js"></script>
+</body>
+</html>

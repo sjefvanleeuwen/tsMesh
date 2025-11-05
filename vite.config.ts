@@ -4,8 +4,8 @@ export default defineConfig({
   build: {
     lib: {
       entry: './src/index.ts',
-      name: 'raft-backend',
-      fileName: (format) => `raft-backend.${format}.js`
+      name: 'tsMesh',
+      fileName: (format) => `tsMesh.${format}.js`
     },
     outDir: 'dist',
     minify: false

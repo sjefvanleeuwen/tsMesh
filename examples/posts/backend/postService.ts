@@ -1,4 +1,4 @@
-import { startService } from '../../packages/runtime/src/index'
+import { startService } from '../../../packages/runtime/src/index'
 
 /**
  * Post Service - Self-Registering
@@ -8,9 +8,9 @@ import { startService } from '../../packages/runtime/src/index'
  */
 
 class PostService {
-  private posts = new Map<number, { id: number; title: string; content: string; userId: number }>([
-    [1, { id: 1, title: 'First Post', content: 'Hello World', userId: 1 }],
-    [2, { id: 2, title: 'Second Post', content: 'TypeScript RPC', userId: 2 }]
+  private posts = new Map<number, { id: number; title: string; content: string; userId: number; createdAt: string }>([
+    [1, { id: 1, title: 'First Post', content: 'Hello World', userId: 1, createdAt: new Date().toISOString() }],
+    [2, { id: 2, title: 'Second Post', content: 'TypeScript RPC', userId: 2, createdAt: new Date().toISOString() }]
   ])
 
   async getById(params: { id: number }) {
@@ -23,7 +23,7 @@ class PostService {
 
   async create(params: { title: string; content: string; userId: number }) {
     const id = Math.max(...this.posts.keys()) + 1
-    const post = { id, ...params }
+    const post = { id, ...params, createdAt: new Date().toISOString() }
     this.posts.set(id, post)
     return post
   }
@@ -31,7 +31,7 @@ class PostService {
 
 // Start the service using the factory
 const postService = new PostService()
-startService('post', postService).catch((err) => {
+startService('post', postService).catch((err: any) => {
   console.error('Failed to start Post Service:', err)
   setTimeout(() => process.exit(1), 500)
 })

@@ -1,8 +1,8 @@
 import { BinaryWebSocketRpcTransport } from '../../packages/transports/src/index'
 import { RetryMiddleware, MiddlewareTransport } from '../../packages/runtime/src/index'
-import { createUserServiceProxy } from './userProxy'
-import { createPostServiceProxy } from './postProxy'
-import { createCommentServiceProxy } from './commentProxy'
+import { createUserServiceProxy } from './proxies/userProxy'
+import { createPostServiceProxy } from './proxies/postProxy'
+import { createCommentServiceProxy } from './proxies/commentProxy'
 
 /**
  * Dynamic Gateway Client with MessagePack Binary Transport
@@ -90,7 +90,7 @@ async function testDynamicGatewayClient() {
     console.log('commentService.getByPostId({ postId: 1 }):', postComments)
 
     const newComment = await commentService.create({
-      text: 'Awesome gateway!',
+      content: 'Awesome gateway!',
       postId: 1,
       userId: 1
     })

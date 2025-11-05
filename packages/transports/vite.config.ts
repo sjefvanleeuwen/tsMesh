@@ -4,8 +4,8 @@ export default defineConfig({
   build: {
     lib: {
       entry: './src/index.ts',
-      name: 'raft-transports',
-      fileName: (format) => `raft-transports.${format}.js`
+      name: 'tsMesh-transports',
+      fileName: (format) => `tsMesh-transports.${format}.js`
     },
     outDir: 'dist'
   },

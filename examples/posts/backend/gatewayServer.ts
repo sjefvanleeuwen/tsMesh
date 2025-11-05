@@ -1,5 +1,5 @@
-import { ServiceGateway } from '../../packages/gateway/src/gateway'
-import { WebSocketGatewayServer } from '../../packages/gateway/src/webSocketGatewayServer'
+import { ServiceGateway } from '../../../packages/gateway/src/gateway'
+import { WebSocketGatewayServer } from '../../../packages/gateway/src/webSocketGatewayServer'
 
 /**
  * Gateway with Service Self-Registration & MessagePack Compression

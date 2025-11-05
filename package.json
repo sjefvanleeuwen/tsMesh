@@ -1,8 +1,8 @@
 {
-  "name": "raft-backend",
+  "name": "ts-mesh",
   "version": "0.1.0",
   "private": true,
-  "description": "TypeScript backend project with Turborepo and Vite",
+  "description": "TypeScript distributed service mesh framework",
   "packageManager": "npm@10.8.0",
   "scripts": {
     "build": "turbo run build",
@@ -10,7 +10,7 @@
     "test": "turbo run test",
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
-    "example": "concurrently --kill-others-on-exit --delay 2000 \"npx tsx examples/advanced/gatewayServer.ts\" \"npx tsx examples/advanced/userService.ts\" \"npx tsx examples/advanced/postService.ts\" \"npx tsx examples/advanced/commentService.ts\" \"npx tsx examples/advanced/gatewayClient.ts\""
+    "example": "concurrently --kill-others-on-exit --delay 2000 \"npx tsx examples/posts/backend/gatewayServer.ts\" \"npx tsx examples/posts/backend/userService.ts\" \"npx tsx examples/posts/backend/postService.ts\" \"npx tsx examples/posts/backend/commentService.ts\" \"npx tsx examples/posts/frontend/server.ts\" \"npx tsx examples/posts/gatewayClient.ts\""
   },
   "devDependencies": {
     "@types/node": "^20.10.0",

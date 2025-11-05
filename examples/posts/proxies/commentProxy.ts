@@ -8,16 +8,17 @@
  * const comment = await commentService.getById({ id: 1 })
  */
 
-import { createServiceProxyFactory} from '../../packages/runtime/src/index'
+import { createServiceProxyFactory } from '../../../packages/runtime/src/index'
 
 /**
  * Comment entity type
  */
 export interface Comment {
   id: number
-  text: string
+  content: string
   postId: number
   userId: number
+  author?: { id: number; name: string; email: string }
 }
 
 /**
@@ -26,7 +27,7 @@ export interface Comment {
 export interface ICommentService {
   getById(params: { id: number }): Promise<Comment | { error: string }>
   getByPostId(params: { postId: number }): Promise<Comment[]>
-  create(params: { text: string; postId: number; userId: number }): Promise<Comment>
+  create(params: { content: string; postId: number; userId: number }): Promise<Comment>
 }
 
 /**

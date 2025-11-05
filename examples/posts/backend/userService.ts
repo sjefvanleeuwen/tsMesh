@@ -1,4 +1,4 @@
-import { startService } from '../../packages/runtime/src/index'
+import { startService } from '../../../packages/runtime/src/index'
 
 /**
  * User Service - Self-Registering

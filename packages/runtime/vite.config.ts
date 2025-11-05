@@ -4,8 +4,8 @@ export default defineConfig({
   build: {
     lib: {
       entry: './src/index.ts',
-      name: 'raft-runtime',
-      fileName: (format) => `raft-runtime.${format}.js`
+      name: 'tsMesh-runtime',
+      fileName: (format) => `tsMesh-runtime.${format}.js`
     },
     outDir: 'dist'
   },

@@ -8,7 +8,7 @@
  * const post = await postService.getById({ id: 1 })
  */
 
-import { createServiceProxyFactory } from '../../packages/runtime/src/index'
+import { createServiceProxyFactory } from '../../../packages/runtime/src/index'
 
 /**
  * Post entity type
@@ -18,6 +18,8 @@ export interface Post {
   title: string
   content: string
   userId: number
+  createdAt: string
+  author?: { id: number; name: string; email: string }
 }
 
 /**

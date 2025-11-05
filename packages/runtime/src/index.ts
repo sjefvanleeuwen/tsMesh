@@ -1,0 +1,13 @@
+// Proxy pattern - service proxies and adapters
+export { createServiceProxy, ServiceProxyFactory } from './proxy'
+export { ServiceAdapter } from './proxy'
+export { createServiceProxyFactory, type Transport } from './proxy'
+
+// Middleware - chainable RPC interceptors
+export { MiddlewareTransport, RetryMiddleware, LoggingMiddleware, type RpcMiddleware } from './middleware'
+
+// Client patterns
+export { ServiceClient, type ServiceClientOptions } from './client'
+
+// Factories
+export { startService } from './factories'

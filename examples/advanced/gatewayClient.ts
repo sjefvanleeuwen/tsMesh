@@ -1,0 +1,154 @@
+import { BinaryWebSocketRpcTransport } from '../../packages/transports/src/index'
+import { RetryMiddleware, MiddlewareTransport } from '../../packages/runtime/src/index'
+import { createUserServiceProxy } from './userProxy'
+import { createPostServiceProxy } from './postProxy'
+import { createCommentServiceProxy } from './commentProxy'
+
+/**
+ * Dynamic Gateway Client with MessagePack Binary Transport
+ * 
+ * Connects to a single gateway endpoint.
+ * All services are discovered and routed automatically by the gateway.
+ * Uses BinaryWebSocketRpcTransport for automatic MessagePack wire compression.
+ * 
+ * Client doesn't know about individual service endpoints, only the gateway!
+ * All messages are automatically compressed transparently via binary transport.
+ * 
+ * Retry middleware is automatically applied to all service calls,
+ * so transient failures (like "Service not available") are automatically retried.
+ */
+
+async function testDynamicGatewayClient() {
+  console.log('📱 Testing Dynamic Gateway Client with MessagePack Binary Transport\n')
+  console.log('Connecting to gateway on ws://localhost:4000...')
+  console.log('💾 Using BinaryWebSocketRpcTransport for automatic compression\n')
+
+  // Single connection to gateway (with MessagePack binary transport)
+  const baseTransport = new BinaryWebSocketRpcTransport('ws://localhost:4000')
+
+  // Note: on error we will exit immediately to avoid the example stalling.
+
+  try {
+    // Connect first
+    await baseTransport.connect()
+    console.log('✓ Connected to gateway')
+    console.log('⏳ Waiting for services to register (up to 10 seconds)...\n')
+
+    // Wrap transport with retry middleware for resilience
+    // BinaryWebSocketRpcTransport already handles MessagePack compression transparently
+    const gatewayTransport = new MiddlewareTransport(baseTransport, [
+      new RetryMiddleware(10, 500, 10000)
+    ])
+
+    // Create proxies for each service
+    // All requests go through the single gateway endpoint with MessagePack compression and retry logic
+    const userService = createUserServiceProxy(gatewayTransport)
+    const postService = createPostServiceProxy(gatewayTransport)
+    const commentService = createCommentServiceProxy(gatewayTransport)
+
+    // Give services a moment to complete registration before making requests
+    await new Promise(r => setTimeout(r, 1000))
+
+    // User service calls
+    console.log('--- User Service (via gateway) ---\n')
+
+    const user = await userService.getById({ id: 1 })
+    console.log('userService.getById({ id: 1 }):', user)
+
+    const users = await userService.listAll({})
+    console.log('userService.listAll({}):', users)
+
+    const newUser = await userService.create({
+      name: 'Frank',
+      email: 'frank@example.com'
+    })
+    console.log('userService.create(...):', newUser)
+
+    // Post service calls
+    console.log('\n--- Post Service (via gateway) ---\n')
+
+    const post = await postService.getById({ id: 1 })
+    console.log('postService.getById({ id: 1 }):', post)
+
+    const userPosts = await postService.getByUserId({ userId: 1 })
+    console.log('postService.getByUserId({ userId: 1 }):', userPosts)
+
+    const newPost = await postService.create({
+      title: 'Dynamic Discovery',
+      content: 'Discovered via gateway',
+      userId: 1
+    })
+    console.log('postService.create(...):', newPost)
+
+    // Comment service calls
+    console.log('\n--- Comment Service (via gateway) ---\n')
+
+    const comment = await commentService.getById({ id: 1 })
+    console.log('commentService.getById({ id: 1 }):', comment)
+
+    const postComments = await commentService.getByPostId({ postId: 1 })
+    console.log('commentService.getByPostId({ postId: 1 }):', postComments)
+
+    const newComment = await commentService.create({
+      text: 'Awesome gateway!',
+      postId: 1,
+      userId: 1
+    })
+    console.log('commentService.create(...):', newComment)
+
+    console.log('\n✓ All tests completed!')
+    console.log('✓ All requests routed through single gateway endpoint')
+    console.log('✓ Services discovered automatically by gateway')
+    console.log('✓ Retry middleware automatically handled transient failures')
+  } catch (error) {
+    console.error('Error:', error)
+    // Exit immediately with non-zero status to ensure the example runner doesn't stall.
+    process.exit(1)
+  } finally {
+    // Force exit after a short timeout to ensure the example never stalls
+    const forceExitTimer = setTimeout(() => process.exit(0), 1000)
+
+    // Fire-and-forget: attempt to ask the gateway to shut down
+    ;(async () => {
+      try {
+        const wsMod = await import('ws')
+        const WebSocket = (wsMod as any).WebSocket || (wsMod as any).default || wsMod
+        const ctrl = new WebSocket('ws://localhost:4000')
+        ctrl.onopen = () => {
+          try {
+            ctrl.send(JSON.stringify({ type: 'shutdown' }))
+          } catch (_) {}
+          try { ctrl.close() } catch (_) {}
+        }
+        ctrl.onerror = () => {
+          try { ctrl.close() } catch (_) {}
+        }
+        // Safety: close the control socket after 500ms if still open
+        setTimeout(() => {
+          try { ctrl.close() } catch (_) {}
+        }, 500)
+      } catch (err) {
+        // ignore any errors attempting to signal shutdown
+      }
+
+      try {
+        // Attempt a graceful disconnect but do not block final exit
+        await Promise.race([
+          baseTransport.disconnect(),
+          new Promise<void>((res) => setTimeout(res, 400))
+        ])
+      } catch (err) {
+        // ignore disconnect errors
+      }
+
+      // If cleanup finished quickly, clear the force exit timer and exit now
+      clearTimeout(forceExitTimer)
+      process.exit(0)
+    })()
+  }
+}
+
+testDynamicGatewayClient().catch((err) => {
+  console.error('Failed to run client:', err)
+  process.exit(1)
+})

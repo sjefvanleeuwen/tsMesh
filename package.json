@@ -1,0 +1,27 @@
+{
+  "name": "raft-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TypeScript backend project with Turborepo and Vite",
+  "packageManager": "npm@10.8.0",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
+    "example": "concurrently --kill-others-on-exit --delay 2000 \"npx tsx examples/advanced/gatewayServer.ts\" \"npx tsx examples/advanced/userService.ts\" \"npx tsx examples/advanced/postService.ts\" \"npx tsx examples/advanced/commentService.ts\" \"npx tsx examples/advanced/gatewayClient.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "concurrently": "^9.2.1",
+    "prettier": "^3.1.0",
+    "turbo": "^2.6.0",
+    "typescript": "^5.3.3",
+    "vite": "^7.2.0",
+    "vitest": "^4.0.7"
+  },
+  "workspaces": [
+    "packages/*"
+  ]
+}

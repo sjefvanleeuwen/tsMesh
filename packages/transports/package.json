@@ -1,0 +1,26 @@
+{
+  "name": "@tsmesh/transports",
+  "version": "0.1.0",
+  "description": "tsMesh transport layer for RPC communication",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "test": "vitest",
+    "lint": "echo 'No lint configured'"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "typescript": "^5.3.3",
+    "vite": "^7.2.0",
+    "vitest": "^4.0.7"
+  },
+  "dependencies": {
+    "msgpackr": "^1.10.2"
+  }
+}

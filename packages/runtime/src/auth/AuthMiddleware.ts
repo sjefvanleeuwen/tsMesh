@@ -23,26 +23,33 @@ export function applyAuthMiddleware(service: any, config: ServiceAuthConfig): vo
         delete params._auth
       }
 
-      const context = getAuthContext()
+      // If roles is defined (even as empty array), perform auth check
+      if (rule.roles !== undefined) {
+        const context = getAuthContext()
 
-      if (!context) {
-        const err: any = new Error('Unauthorized')
-        err.code = -32001
-        throw err
-      }
+        // If roles array is not empty, user must have one of those roles
+        if (rule.roles.length > 0) {
+          if (!context) {
+            const err: any = new Error('Unauthorized')
+            err.code = -32001
+            throw err
+          }
 
-      if (rule.roles && !rule.roles.some(r => context.roles.includes(r))) {
-        const err: any = new Error('Forbidden')
-        err.code = -32003
-        throw err
-      }
+          if (!rule.roles.some(r => context.roles.includes(r))) {
+            const err: any = new Error('Forbidden')
+            err.code = -32003
+            throw err
+          }
+        }
+        // If roles array is empty, method is public (no auth required)
 
-      if (rule.check) {
-        const allowed = await rule.check(args[0], context)
-        if (!allowed) {
-          const err: any = new Error('Forbidden')
-          err.code = -32003
-          throw err
+        if (rule.check) {
+          const allowed = await rule.check(args[0], context)
+          if (!allowed) {
+            const err: any = new Error('Forbidden')
+            err.code = -32003
+            throw err
+          }
         }
       }
 

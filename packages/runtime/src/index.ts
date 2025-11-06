@@ -7,7 +7,7 @@ export { createServiceProxyFactory, type Transport } from './proxy'
 export { MiddlewareTransport, RetryMiddleware, LoggingMiddleware, type RpcMiddleware } from './middleware'
 
 // Client patterns
-export { ServiceClient, type ServiceClientOptions } from './client'
+export { ServiceClient, type ServiceClientOptions, GatewayServiceClient } from './client'
 
 // Factories
 export { startService } from './factories'

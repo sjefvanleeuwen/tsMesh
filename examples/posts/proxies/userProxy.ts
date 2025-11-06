@@ -17,6 +17,8 @@ export interface User {
   id: number
   name: string
   email: string
+  username: string
+  roles: string[]
 }
 
 /**
@@ -25,7 +27,9 @@ export interface User {
 export interface IUserService {
   getById(params: { id: number }): Promise<User | { error: string }>
   listAll(params: {}): Promise<User[]>
-  create(params: { name: string; email: string }): Promise<User>
+  create(params: { name: string; email: string; username: string; password: string; roles?: string[] }): Promise<User>
+  getMe(params: {}): Promise<User | { error: string }>
+  verifyCredentials(params: { username: string; password: string }): Promise<User | { error: string }>
 }
 
 /**

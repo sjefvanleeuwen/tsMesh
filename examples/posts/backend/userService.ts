@@ -1,4 +1,4 @@
-import { startService, applyAuthMiddleware } from '../../../packages/runtime/src/index'
+import { startService, applyAuthMiddleware, getAuthContext } from '../../../packages/runtime/src/index'
 
 /**
  * User Service - Self-Registering with Auth
@@ -7,10 +7,10 @@ import { startService, applyAuthMiddleware } from '../../../packages/runtime/src
  */
 
 class UserService {
-  private users = new Map<number, { id: number; name: string; email: string }>([
-    [1, { id: 1, name: 'Alice', email: 'alice@example.com' }],
-    [2, { id: 2, name: 'Bob', email: 'bob@example.com' }],
-    [3, { id: 3, name: 'Charlie', email: 'charlie@example.com' }]
+  private users = new Map<number, { id: number; name: string; email: string; username: string; password: string; roles: string[] }>([
+    [1, { id: 1, name: 'Alice', email: 'alice@example.com', username: 'alice', password: 'password123', roles: ['admin'] }],
+    [2, { id: 2, name: 'Bob', email: 'bob@example.com', username: 'bob', password: 'password456', roles: ['user'] }],
+    [3, { id: 3, name: 'Charlie', email: 'charlie@example.com', username: 'charlie', password: 'password789', roles: ['user'] }]
   ])
 
   async getById(params: { id: number }) {
@@ -18,14 +18,43 @@ class UserService {
   }
 
   async listAll() {
-    return Array.from(this.users.values())
+    return Array.from(this.users.values()).map(u => {
+      const { password, ...userWithoutPassword } = u
+      return userWithoutPassword
+    })
   }
 
-  async create(params: { name: string; email: string }) {
+  async create(params: { name: string; email: string; username: string; password: string; roles?: string[] }) {
     const id = Math.max(...this.users.keys()) + 1
-    const user = { id, ...params }
+    const user = { id, ...params, roles: params.roles || ['user'] }
     this.users.set(id, user)
-    return user
+    const { password, ...userWithoutPassword } = user
+    return userWithoutPassword
+  }
+
+  async getMe() {
+    const authContext = getAuthContext()
+    if (!authContext || !authContext.userId) {
+      throw new Error('Not authenticated')
+    }
+    const user = this.users.get(Number(authContext.userId))
+    if (!user) {
+      return { error: 'User not found' }
+    }
+    const { password, ...userWithoutPassword } = user
+    return userWithoutPassword
+  }
+
+  async verifyCredentials(params: { username: string; password: string }) {
+    const user = Array.from(this.users.values()).find(u => u.username === params.username)
+    if (!user || user.password !== params.password) {
+      const err: any = new Error('Invalid credentials')
+      err.code = -32099
+      throw err
+    }
+    // Return user data without password for token generation
+    const { password, ...userWithoutPassword } = user
+    return userWithoutPassword
   }
 }
 
@@ -45,6 +74,14 @@ const authConfig = [
   {
     method: 'create',
     roles: ['admin'],
+  },
+  {
+    method: 'getMe',
+    roles: ['admin', 'user'],
+  },
+  {
+    method: 'verifyCredentials',
+    roles: [], // Public method, no auth required (for login service)
   },
 ]
 

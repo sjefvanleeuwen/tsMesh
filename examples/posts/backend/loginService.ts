@@ -12,11 +12,6 @@ const userServiceClient = new GatewayServiceClient<IUserService>('user')
 const userService = userServiceClient.getProxy()
 
 class LoginService {
-  private verifyCredentials = async (username: string, password: string) => {
-    // This is a private method that calls userService through the gateway
-    // We won't expose this method to RPC
-    throw new Error('verifyCredentials is private and should not be called directly')
-  }
 
   async login(params: { username: string; password: string }): Promise<{ token: string; userId: string; username: string; roles: string[] }> {
     console.log(`  → LoginService.login() called with username: ${params.username}`)

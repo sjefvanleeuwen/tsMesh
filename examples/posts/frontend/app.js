@@ -23,6 +23,17 @@ async function initializeClient() {
         gateway = transport;
         
         updateStatus('connected');
+        
+        // Display logged-in user info
+        const username = localStorage.getItem('username');
+        if (username) {
+            const userInfoEl = document.getElementById('userInfo');
+            if (userInfoEl) {
+                const roles = JSON.parse(localStorage.getItem('roles') || '[]');
+                userInfoEl.textContent = `👤 ${username} (${roles.join(', ')})`;
+            }
+        }
+        
         console.log('Connected to tsMesh gateway');
     } catch (error) {
         console.error('Failed to initialize client:', error);
@@ -37,10 +48,18 @@ function createServiceProxy(transport, serviceName) {
         get: (target, method) => {
             return async (params) => {
                 const methodName = `${serviceName}.${method}`;
+                
+                // Include auth token if available
+                const authToken = localStorage.getItem('authToken');
+                const requestParams = { ...params };
+                if (authToken) {
+                    requestParams._auth = authToken;
+                }
+                
                 const request = {
                     jsonrpc: '2.0',
                     method: methodName,
-                    params: params || {},
+                    params: requestParams,
                     id: Math.random()
                 };
                 

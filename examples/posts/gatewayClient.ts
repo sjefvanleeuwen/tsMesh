@@ -1,5 +1,6 @@
 import { BinaryWebSocketRpcTransport } from '../../packages/transports/src/index'
-import { RetryMiddleware, MiddlewareTransport } from '../../packages/runtime/src/index'
+import { RetryMiddleware, MiddlewareTransport, setAuthContext } from '../../packages/runtime/src/index'
+import { createLoginServiceProxy } from './proxies/loginProxy'
 import { createUserServiceProxy } from './proxies/userProxy'
 import { createPostServiceProxy } from './proxies/postProxy'
 import { createCommentServiceProxy } from './proxies/commentProxy'
@@ -42,6 +43,7 @@ async function testDynamicGatewayClient() {
 
     // Create proxies for each service
     // All requests go through the single gateway endpoint with MessagePack compression and retry logic
+    const loginService = createLoginServiceProxy(gatewayTransport)
     const userService = createUserServiceProxy(gatewayTransport)
     const postService = createPostServiceProxy(gatewayTransport)
     const commentService = createCommentServiceProxy(gatewayTransport)
@@ -49,22 +51,82 @@ async function testDynamicGatewayClient() {
     // Give services a moment to complete registration before making requests
     await new Promise(r => setTimeout(r, 1000))
 
-    // User service calls
-    console.log('--- User Service (via gateway) ---\n')
-
-    const user = await userService.getById({ id: 1 })
-    console.log('userService.getById({ id: 1 }):', user)
-
-    const users = await userService.listAll({})
-    console.log('userService.listAll({}):', users)
-
-    const newUser = await userService.create({
-      name: 'Frank',
-      email: 'frank@example.com'
+    // ===== AUTHENTICATION DEMO =====
+    console.log('🔐 Authentication & Authorization Demo\n')
+    console.log('Available Users:')
+    console.log('  - alice (password: password123, role: admin)')
+    console.log('  - bob (password: password456, role: user)\n')
+    
+    // Step 0: Attempt failed login
+    console.log('Step 0: Attempt invalid login\n')
+    try {
+      await loginService.login({ username: 'alice', password: 'wrongpassword' })
+      console.log('✗ Should have failed')
+    } catch (e: any) {
+      console.log('✓ Expected error:', e.message)
+    }
+    
+    console.log()
+    
+    // Step 1: Login as admin
+    console.log('Step 1: Login as admin (alice)\n')
+    const adminLogin = await loginService.login({ username: 'alice', password: 'password123' })
+    console.log('✓ Admin login successful!')
+    console.log('  Username:', adminLogin.username)
+    console.log('  Roles:', adminLogin.roles.join(', '))
+    console.log('  Token:', adminLogin.token.slice(0, 30) + '...\n')
+    
+    // Set auth context with admin token for subsequent calls
+    setAuthContext({
+      userId: adminLogin.userId,
+      username: adminLogin.username,
+      roles: adminLogin.roles,
     })
-    console.log('userService.create(...):', newUser)
+    
+    console.log('\n✓ Auth context set for admin\n')
 
-    // Post service calls
+    // Step 2: Admin calls listAll (should work - admin has access)
+    console.log('Step 2: Admin calling user.listAll() - should succeed\n')
+    const allUsers = await userService.listAll({ _auth: adminLogin.token })
+    console.log('✓ Admin retrieved all users:')
+    allUsers.forEach((u: any) => console.log(`  - ${u.name} (${u.email})`))
+    console.log()
+
+    // Step 3: Login as regular user
+    console.log('Step 3: Login as regular user (bob)\n')
+    const userLogin = await loginService.login({ username: 'bob', password: 'password456' })
+    console.log('✓ User login successful!')
+    console.log('  Username:', userLogin.username)
+    console.log('  Roles:', userLogin.roles.join(', '))
+    console.log('  Token:', userLogin.token.slice(0, 30) + '...\n')
+    
+    setAuthContext({
+      userId: userLogin.userId,
+      username: userLogin.username,
+      roles: userLogin.roles,
+    })
+    
+    console.log('✓ Auth context updated to user role\n')
+
+    // Step 4: User tries listAll (should fail - only admin can list)
+    console.log('Step 4: Regular user attempting user.listAll() - should be DENIED\n')
+    try {
+      await userService.listAll({ _auth: userLogin.token })
+      console.log('✗ Unexpected success')
+    } catch (e: any) {
+      console.log('✓ Expected error:', e.message)
+    }
+
+    // Step 5: User can call getById (user role has access)
+    console.log('\nStep 5: Regular user calling user.getById(1) - should SUCCEED\n')
+    try {
+      const user = await userService.getById({ id: 1, _auth: userLogin.token })
+      console.log('✓ User retrieved specific user:', (user as any).name)
+    } catch (e: any) {
+      console.log('✗ Unexpected error:', e.message)
+    }
+
+    // Post service calls (for all roles)
     console.log('\n--- Post Service (via gateway) ---\n')
 
     const post = await postService.getById({ id: 1 })

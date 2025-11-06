@@ -5,6 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>tsMesh Social Network</title>
     <link rel="stylesheet" href="app.css">
+    <script>
+        // Check authentication on page load
+        window.addEventListener('load', () => {
+            const authToken = localStorage.getItem('authToken');
+            if (!authToken) {
+                window.location.href = '/';
+            }
+        });
+        
+        function logout() {
+            localStorage.removeItem('authToken');
+            localStorage.removeItem('userId');
+            localStorage.removeItem('username');
+            localStorage.removeItem('roles');
+            window.location.href = '/';
+        }
+    </script>
 </head>
 <body>
     <header>
@@ -15,7 +32,8 @@
                 </div>
                 <div class="nav-buttons">
                     <span id="statusBadge" class="status-badge disconnected">Disconnected</span>
-                    <button class="secondary" onclick="window.location.href='/'; return false;">← Back to Dashboard</button>
+                    <span id="userInfo" style="color: #666; font-size: 13px; margin-right: 10px;"></span>
+                    <button class="secondary" onclick="logout(); return false;">Logout</button>
                 </div>
             </div>
         </div>

@@ -11,3 +11,7 @@ export { ServiceClient, type ServiceClientOptions } from './client'
 
 // Factories
 export { startService } from './factories'
+
+// Authentication
+export { setAuthContext, getAuthContext, clearAuthContext, TokenAuth, applyAuthMiddleware } from './auth'
+export type { AuthContext, TokenPayload, ServiceAuthConfig, MethodAuthRule } from './auth'

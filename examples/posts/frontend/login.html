@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - tsMesh Social Network</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background-color: #f5f5f5;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #333;
+        }
+        
+        .login-container {
+            background: white;
+            border: 1px solid #ddd;
+            padding: 40px;
+            width: 100%;
+            max-width: 400px;
+        }
+        
+        .logo {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .logo h1 {
+            font-size: 28px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        
+        .logo p {
+            color: #666;
+            font-size: 13px;
+        }
+        
+        .form-group {
+            margin-bottom: 16px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 500;
+            color: #333;
+            font-size: 13px;
+        }
+        
+        input[type="text"],
+        input[type="password"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+            font-size: 13px;
+            transition: border-color 0.2s;
+        }
+        
+        input[type="text"]:focus,
+        input[type="password"]:focus {
+            outline: none;
+            border-color: #0066cc;
+            background-color: #f9f9f9;
+        }
+        
+        button {
+            width: 100%;
+            padding: 8px;
+            background: #0066cc;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        
+        button:hover {
+            background: #0052a3;
+        }
+        
+        button:active {
+            background: #003d7a;
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .error {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+            padding: 12px;
+            border-radius: 3px;
+            margin-bottom: 16px;
+            display: none;
+            font-size: 13px;
+        }
+        
+        .error.show {
+            display: block;
+        }
+        
+        .demo-users {
+            background: #f5f5f5;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+            padding: 12px;
+            margin-top: 24px;
+            font-size: 12px;
+        }
+        
+        .demo-users h3 {
+            font-size: 13px;
+            font-weight: 500;
+            margin-bottom: 8px;
+            color: #333;
+        }
+        
+        .demo-users table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        .demo-users td {
+            padding: 3px 0;
+        }
+        
+        .demo-users .label {
+            font-weight: 500;
+            color: #555;
+        }
+        
+        .demo-users .value {
+            color: #666;
+            font-family: monospace;
+        }
+        
+        .loading {
+            display: none;
+        }
+        
+        .loading.show {
+            display: inline;
+            margin-left: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="logo">
+            <h1>🌐</h1>
+            <h2>tsMesh</h2>
+            <p>Social Network</p>
+        </div>
+        
+        <div class="error" id="errorBox"></div>
+        
+        <form id="loginForm" onsubmit="handleLogin(event)">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input 
+                    type="text" 
+                    id="username" 
+                    placeholder="e.g., alice"
+                    required
+                    autocomplete="username"
+                >
+            </div>
+            
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input 
+                    type="password" 
+                    id="password" 
+                    placeholder="Enter password"
+                    required
+                    autocomplete="current-password"
+                >
+            </div>
+            
+            <button type="submit" id="loginBtn">
+                Sign In
+                <span class="loading" id="loadingSpinner">⏳</span>
+            </button>
+        </form>
+        
+        <div class="demo-users">
+            <h3>Demo Credentials</h3>
+            <table>
+                <tr>
+                    <td><span class="label">Admin:</span></td>
+                    <td><span class="value">alice / password123</span></td>
+                </tr>
+                <tr>
+                    <td><span class="label">User:</span></td>
+                    <td><span class="value">bob / password456</span></td>
+                </tr>
+            </table>
+        </div>
+    </div>
+    
+    <script>
+        let transport;
+        
+        async function initializeClient() {
+            try {
+                const BinaryWebSocketRpcTransport = window['tsMesh-transports']?.BinaryWebSocketRpcTransport;
+                const RetryMiddleware = window['tsMesh-runtime']?.RetryMiddleware;
+                const MiddlewareTransport = window['tsMesh-runtime']?.MiddlewareTransport;
+                
+                if (!BinaryWebSocketRpcTransport || !RetryMiddleware || !MiddlewareTransport) {
+                    throw new Error('Failed to load tsMesh packages');
+                }
+                
+                const baseTransport = new BinaryWebSocketRpcTransport('ws://localhost:4000');
+                if (typeof baseTransport.connect === 'function') await baseTransport.connect();
+                
+                transport = new MiddlewareTransport(baseTransport, [
+                    new RetryMiddleware(3, 200, 5000)
+                ]);
+                
+                console.log('Connected to tsMesh gateway');
+            } catch (error) {
+                console.error('Failed to initialize client:', error);
+                showError('Failed to connect to gateway: ' + error.message);
+            }
+        }
+        
+        function createServiceProxy(serviceName) {
+            return new Proxy({}, {
+                get: (target, method) => {
+                    return async (params) => {
+                        const request = {
+                            jsonrpc: '2.0',
+                            method: `${serviceName}.${method}`,
+                            params: params || {},
+                            id: Math.random()
+                        };
+                        
+                        const response = await transport.call(request);
+                        if (response?.error) {
+                            throw new Error(response.error.message || 'RPC error');
+                        }
+                        return response?.result;
+                    };
+                }
+            });
+        }
+        
+        function showError(message) {
+            const errorBox = document.getElementById('errorBox');
+            errorBox.textContent = message;
+            errorBox.classList.add('show');
+            setTimeout(() => {
+                errorBox.classList.remove('show');
+            }, 5000);
+        }
+        
+        async function handleLogin(event) {
+            event.preventDefault();
+            
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const loginBtn = document.getElementById('loginBtn');
+            const spinner = document.getElementById('loadingSpinner');
+            
+            try {
+                loginBtn.disabled = true;
+                spinner.classList.add('show');
+                
+                const loginService = createServiceProxy('login');
+                const result = await loginService.login({ username, password });
+                
+                // Store token and user info in localStorage
+                localStorage.setItem('authToken', result.token);
+                localStorage.setItem('userId', result.userId);
+                localStorage.setItem('username', result.username);
+                localStorage.setItem('roles', JSON.stringify(result.roles));
+                
+                console.log('Login successful:', { username: result.username, roles: result.roles });
+                
+                // Redirect to app
+                window.location.href = '/app';
+                
+            } catch (error) {
+                showError('Login failed: ' + error.message);
+                loginBtn.disabled = false;
+                spinner.classList.remove('show');
+            }
+        }
+        
+        // Initialize on page load
+        window.addEventListener('load', initializeClient);
+    </script>
+
+    <!-- Load tsMesh packages -->
+    <script src="/packages/transports/dist/tsMesh-transports.umd.js"></script>
+    <script src="/packages/runtime/dist/tsMesh-runtime.umd.js"></script>
+</body>
+</html>

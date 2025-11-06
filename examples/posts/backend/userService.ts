@@ -1,10 +1,9 @@
-import { startService } from '../../../packages/runtime/src/index'
+import { startService, applyAuthMiddleware } from '../../../packages/runtime/src/index'
 
 /**
- * User Service - Self-Registering
+ * User Service - Self-Registering with Auth
  * 
- * Simple service implementation with startService() factory handling
- * all the connection, registration, and shutdown logic.
+ * Demonstrates configuration-based authorization
  */
 
 class UserService {
@@ -30,8 +29,29 @@ class UserService {
   }
 }
 
-// Start the service using the factory
+// Create service instance
 const userService = new UserService()
+
+// Define auth config for the service
+const authConfig = [
+  {
+    method: 'listAll',
+    roles: ['admin'],
+  },
+  {
+    method: 'getById',
+    roles: ['admin', 'user'],
+  },
+  {
+    method: 'create',
+    roles: ['admin'],
+  },
+]
+
+// Apply auth middleware to service
+applyAuthMiddleware(userService, authConfig)
+
+// Start the service using the factory
 startService('user', userService).catch((err) => {
   console.error('Failed to start User Service:', err)
   setTimeout(() => process.exit(1), 500)

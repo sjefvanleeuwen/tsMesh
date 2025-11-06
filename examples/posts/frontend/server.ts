@@ -47,18 +47,27 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    // Serve dashboard at root
-    if (req.url === '/' || req.url === '') {
-      const htmlPath = path.join(__dirname, 'dashboard.html')
+    // Serve login page
+    if (req.url === '/' || req.url === '' || req.url === '/login' || req.url === '/login.html') {
+      const htmlPath = path.join(__dirname, 'login.html')
       const html = fs.readFileSync(htmlPath, 'utf-8')
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
       res.end(html)
       return
     }
 
-    // Serve app.html
-    if (req.url === '/app.html') {
+    // Serve app page (dashboard)
+    if (req.url === '/app' || req.url === '/app.html') {
       const htmlPath = path.join(__dirname, 'app.html')
+      const html = fs.readFileSync(htmlPath, 'utf-8')
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      res.end(html)
+      return
+    }
+
+    // Serve dashboard at /dashboard
+    if (req.url === '/dashboard' || req.url === '/dashboard.html') {
+      const htmlPath = path.join(__dirname, 'dashboard.html')
       const html = fs.readFileSync(htmlPath, 'utf-8')
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
       res.end(html)

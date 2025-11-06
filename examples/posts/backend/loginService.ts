@@ -18,11 +18,19 @@ class LoginService {
     
     try {
       // Call userService.verifyCredentials through the gateway (type-safe)
-      const user = await userService.verifyCredentials({
+      const result = await userService.verifyCredentials({
         username: params.username,
         password: params.password,
       })
 
+      // Check if result is an error
+      if ('error' in result) {
+        const err: any = new Error(result.error)
+        err.code = -32099
+        throw err
+      }
+
+      const user = result
       const token = TokenAuth.issueToken(String(user.id), user.username, user.roles)
       
       // Set auth context for this user

@@ -1,4 +1,4 @@
-﻿import { getAuthContext, setAuthContext } from './AuthContext'
+﻿import { getAuthContext } from './AuthContext'
 
 export interface MethodAuthRule {
   method: string
@@ -14,12 +14,16 @@ export function applyAuthMiddleware(service: any, config: ServiceAuthConfig): vo
     if (typeof original !== 'function') continue
 
     service[rule.method] = async function (...args: any[]) {
-      // Extract auth token from params if present (_auth field)
+      // Extract auth token from params if present (_auth or _authToken field)
       const params = args[0] || {}
-      if (params._auth && typeof params._auth === 'string') {
+      
+      // Check for _authToken (from AuthTokenMiddleware) or _auth (manual token)
+      const token = params._authToken || params._auth
+      if (token && typeof token === 'string') {
         const { TokenAuth } = require('./TokenAuth')
-        TokenAuth.setAuthFromToken(params._auth)
-        // Remove _auth from params so it doesn't get passed to the actual method
+        TokenAuth.setAuthFromToken(token)
+        // Remove tokens from params so they don't get passed to the actual method
+        delete params._authToken
         delete params._auth
       }
 

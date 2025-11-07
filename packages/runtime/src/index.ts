@@ -4,7 +4,7 @@ export { ServiceAdapter } from './proxy'
 export { createServiceProxyFactory, type Transport } from './proxy'
 
 // Middleware - chainable RPC interceptors
-export { MiddlewareTransport, RetryMiddleware, LoggingMiddleware, type RpcMiddleware } from './middleware'
+export { MiddlewareTransport, RetryMiddleware, LoggingMiddleware, AuthTokenMiddleware, type RpcMiddleware } from './middleware'
 
 // Client patterns
 export { ServiceClient, type ServiceClientOptions, GatewayServiceClient } from './client'

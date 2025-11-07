@@ -21,40 +21,62 @@
             localStorage.removeItem('roles');
             window.location.href = '/';
         }
+
+        function toggleMenu() {
+            const sidebar = document.getElementById('sidebar');
+            sidebar.classList.toggle('open');
+        }
+
+        function closeMenu() {
+            const sidebar = document.getElementById('sidebar');
+            sidebar.classList.remove('open');
+        }
+
+        // Close menu when clicking outside
+        document.addEventListener('click', (e) => {
+            const sidebar = document.getElementById('sidebar');
+            const hamburger = document.querySelector('.hamburger');
+            if (sidebar && !sidebar.contains(e.target) && !hamburger.contains(e.target)) {
+                closeMenu();
+            }
+        });
     </script>
 </head>
 <body>
     <header>
-        <div class="container">
-            <div class="header-content">
-                <div>
-                    <h1>🌐 tsMesh Social Network</h1>
-                </div>
-                <div class="nav-buttons">
-                    <span id="statusBadge" class="status-badge disconnected">Disconnected</span>
-                    <span id="userInfo" style="color: #666; font-size: 13px; margin-right: 10px;"></span>
-                    <button class="secondary" onclick="logout(); return false;">Logout</button>
-                </div>
-            </div>
+        <div class="header-left">
+            <button class="hamburger" onclick="toggleMenu()">☰</button>
+            <h1>🌐 tsMesh Social Network</h1>
+        </div>
+        <div class="header-right">
+            <span id="statusBadge" class="status-badge disconnected">Disconnected</span>
+            <span id="userInfo" class="user-info"></span>
+            <button class="btn-logout secondary" onclick="logout(); return false;">Logout</button>
         </div>
     </header>
 
-    <div class="container">
-        <div id="errorBox" style="display: none;" class="error-box"></div>
-
-        <!-- Profile/Version Selector -->
-        <div class="profile-selector">
-            <label for="profileSelect">🔧 Gateway Profile:</label>
-            <select id="profileSelect" onchange="switchProfile()">
-                <option value="">Loading profiles...</option>
-            </select>
-            <span class="profile-info" id="profileInfo">Current: loading...</span>
+    <!-- Layout wrapper for sidebar + content -->
+    <div class="layout-wrapper">
+        <!-- Mobile Sidebar Navigation -->
+        <aside id="sidebar" class="sidebar-menu">
+        <div class="sidebar-header">
+            <h2>Menu</h2>
+            <button class="close-btn" onclick="closeMenu()">✕</button>
         </div>
 
-        <div class="main">
-            <!-- Sidebar: Users List -->
-            <div class="sidebar">
-                <h2>👥 Users</h2>
+        <div class="sidebar-content">
+            <!-- Profile/Version Selector in sidebar -->
+            <div class="sidebar-section">
+                <label for="profileSelect">🔧 Gateway Profile:</label>
+                <select id="profileSelect" onchange="switchProfile()">
+                    <option value="">Loading profiles...</option>
+                </select>
+                <div class="profile-info" id="profileInfo">Current: loading...</div>
+            </div>
+
+            <!-- Users List in sidebar -->
+            <div class="sidebar-section">
+                <h3>👥 Users</h3>
                 
                 <!-- Search Box (v2 only) -->
                 <div id="searchBox" style="display: none;" class="search-box">
@@ -66,38 +88,48 @@
                     <li class="empty-state"><p>Loading users...</p></li>
                 </ul>
             </div>
+        </div>
+    </aside>
 
-            <!-- Main: Feed & Compose -->
-            <div class="feed">
-                <!-- Compose Post -->
-                <div class="compose-box">
-                    <h3>✍️ Write a Post</h3>
-                    <div class="form-group">
-                        <label for="authorSelect">Post as:</label>
-                        <select id="authorSelect">
-                            <option value="">Select a user...</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="postTitle">Title</label>
-                        <input type="text" id="postTitle" placeholder="What's on your mind?">
-                    </div>
-                    <div class="form-group">
-                        <label for="postContent">Content</label>
-                        <textarea id="postContent" placeholder="Share your thoughts..."></textarea>
-                    </div>
-                    <div class="button-group">
-                        <button onclick="publishPost()">📤 Publish</button>
-                    </div>
+    <!-- Main Content Area -->
+    <main class="main-content">
+        <div id="errorBox" style="display: none;" class="error-box"></div>
+
+        <!-- Compose Post Section -->
+        <section class="compose-section">
+            <div class="compose-box">
+                <h2>✍️ Write a Post</h2>
+                <div class="form-group">
+                    <label for="authorSelect">Post as:</label>
+                    <select id="authorSelect">
+                        <option value="">Select a user...</option>
+                    </select>
                 </div>
-
-                <!-- Posts Feed -->
-                <div class="posts-container" id="postsFeed">
-                    <div class="loading">Loading posts...</div>
+                <div class="form-group">
+                    <label for="postTitle">Title</label>
+                    <input type="text" id="postTitle" placeholder="What's on your mind?">
+                </div>
+                <div class="form-group">
+                    <label for="postContent">Content</label>
+                    <textarea id="postContent" placeholder="Share your thoughts..."></textarea>
+                </div>
+                <div class="button-group">
+                    <button onclick="publishPost()">📤 Publish</button>
                 </div>
             </div>
-        </div>
+        </section>
+
+        <!-- Posts Feed Section -->
+        <section class="feed-section">
+            <div class="posts-container" id="postsFeed">
+                <div class="loading">Loading posts...</div>
+            </div>
+        </section>
+    </main>
     </div>
+
+    <!-- Overlay for mobile menu -->
+    <div id="menuOverlay" class="menu-overlay" onclick="closeMenu()"></div>
 
     <!-- Load built package bundles -->
     <script src="/packages/transports/dist/tsMesh-transports.umd.js"></script>

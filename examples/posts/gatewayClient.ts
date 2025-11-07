@@ -1,16 +1,20 @@
 import { BinaryWebSocketRpcTransport } from '../../packages/transports/src/index'
-import { RetryMiddleware, MiddlewareTransport, setAuthContext } from '../../packages/runtime/src/index'
+import { RetryMiddleware, MiddlewareTransport, setAuthContext, AuthTokenMiddleware } from '../../packages/runtime/src/index'
 import { createLoginServiceProxy } from './proxies/loginProxy'
-import { createUserServiceProxy } from './proxies/userProxy'
+import { createUserServiceProxyV1, createUserServiceProxyV2, type IUserServiceV2 } from './proxies/userProxy'
 import { createPostServiceProxy } from './proxies/postProxy'
 import { createCommentServiceProxy } from './proxies/commentProxy'
 
 /**
- * Dynamic Gateway Client with MessagePack Binary Transport
+ * Dynamic Gateway Client with Service Versioning & MessagePack Binary Transport
  * 
  * Connects to a single gateway endpoint.
  * All services are discovered and routed automatically by the gateway.
  * Uses BinaryWebSocketRpcTransport for automatic MessagePack wire compression.
+ * 
+ * Demonstrates service versioning:
+ * - If gateway profile uses user@1.0.0 → use createUserServiceProxyV1
+ * - If gateway profile uses user@2.0.0 → use createUserServiceProxyV2 (includes searchUsers)
  * 
  * Client doesn't know about individual service endpoints, only the gateway!
  * All messages are automatically compressed transparently via binary transport.
@@ -35,16 +39,34 @@ async function testDynamicGatewayClient() {
     console.log('✓ Connected to gateway')
     console.log('⏳ Waiting for services to register (up to 10 seconds)...\n')
 
-    // Wrap transport with retry middleware for resilience
+    // Fetch active profile from gateway to determine service versions
+    let activeProfile = 'default'
+    try {
+      const profileResponse = await fetch('http://localhost:4001/api/profiles')
+      const profileData = await profileResponse.json()
+      activeProfile = profileData.activeProfile || 'default'
+      console.log(`📋 Gateway Profile: "${activeProfile}"`)
+      console.log(`   Available profiles: ${Object.keys(profileData.profiles || {}).join(', ')}\n`)
+    } catch (e) {
+      console.log('⚠️  Could not fetch profile info, using default\n')
+    }
+
+    // Wrap transport with middleware for resilience and auth token passing
     // BinaryWebSocketRpcTransport already handles MessagePack compression transparently
     const gatewayTransport = new MiddlewareTransport(baseTransport, [
-      new RetryMiddleware(10, 500, 10000)
+      new AuthTokenMiddleware(),  // Automatically attach auth token to all requests
+      new RetryMiddleware(10, 500, 10000)  // Retry on failure
     ])
 
     // Create proxies for each service
     // All requests go through the single gateway endpoint with MessagePack compression and retry logic
     const loginService = createLoginServiceProxy(gatewayTransport)
-    const userService = createUserServiceProxy(gatewayTransport)
+    
+    // Use version-appropriate proxy based on active profile
+    const userService = activeProfile === 'v2' 
+      ? createUserServiceProxyV2(gatewayTransport)
+      : createUserServiceProxyV1(gatewayTransport)
+    
     const postService = createPostServiceProxy(gatewayTransport)
     const commentService = createCommentServiceProxy(gatewayTransport)
 
@@ -87,13 +109,26 @@ async function testDynamicGatewayClient() {
 
     // Step 2: Admin calls listAll (should work - admin has access)
     console.log('Step 2: Admin calling user.listAll() - should succeed\n')
-    const allUsers = await userService.listAll({ _auth: adminLogin.token })
+    const allUsers = await userService.listAll({})
     console.log('✓ Admin retrieved all users:')
     allUsers.forEach((u: any) => console.log(`  - ${u.name} (${u.email})`))
     console.log()
 
-    // Step 3: Login as regular user
-    console.log('Step 3: Login as regular user (bob)\n')
+    // Step 3: Demo version-specific features
+    if (activeProfile === 'v2') {
+      console.log('Step 3: Demonstrating User Service V2 Feature - Search\n')
+      const versionedService = userService as IUserServiceV2
+      const searchResults = await versionedService.searchUsers({ query: 'alice' })
+      console.log('✓ Search results for "alice":')
+      searchResults.forEach((u: any) => console.log(`  - ${u.name} (${u.email})`))
+      console.log()
+    } else {
+      console.log('Step 3: User Service V1 active (no search available)\n')
+      console.log('   Tip: Switch to "v2" profile in gateway-config.yaml to enable searchUsers\n')
+    }
+
+    // Step 4: Login as regular user
+    console.log('Step 4: Login as regular user (bob)\n')
     const userLogin = await loginService.login({ username: 'bob', password: 'password456' })
     console.log('✓ User login successful!')
     console.log('  Username:', userLogin.username)
@@ -108,19 +143,19 @@ async function testDynamicGatewayClient() {
     
     console.log('✓ Auth context updated to user role\n')
 
-    // Step 4: User tries listAll (should fail - only admin can list)
-    console.log('Step 4: Regular user attempting user.listAll() - should be DENIED\n')
+    // Step 5: User tries listAll (should fail - only admin can list)
+    console.log('Step 5: Regular user attempting user.listAll() - should be DENIED\n')
     try {
-      await userService.listAll({ _auth: userLogin.token })
+      await userService.listAll({})
       console.log('✗ Unexpected success')
     } catch (e: any) {
       console.log('✓ Expected error:', e.message)
     }
 
-    // Step 5: User can call getById (user role has access)
-    console.log('\nStep 5: Regular user calling user.getById(1) - should SUCCEED\n')
+    // Step 6: User can call getById (user role has access)
+    console.log('\nStep 6: Regular user calling user.getById(1) - should SUCCEED\n')
     try {
-      const user = await userService.getById({ id: 1, _auth: userLogin.token })
+      const user = await userService.getById({ id: 1 })
       console.log('✓ User retrieved specific user:', (user as any).name)
     } catch (e: any) {
       console.log('✗ Unexpected error:', e.message)
@@ -161,6 +196,7 @@ async function testDynamicGatewayClient() {
     console.log('\n✓ All tests completed!')
     console.log('✓ All requests routed through single gateway endpoint')
     console.log('✓ Services discovered automatically by gateway')
+    console.log('✓ Version-appropriate proxy used based on gateway profile')
     console.log('✓ Retry middleware automatically handled transient failures')
   } catch (error) {
     console.error('Error:', error)

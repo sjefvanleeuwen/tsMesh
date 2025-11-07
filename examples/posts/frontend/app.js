@@ -27,6 +27,12 @@ async function loadAvailableProfiles() {
             profileInfo.textContent = `Current: ${data.currentProfile}`;
         }
         
+        // Show/hide search box based on profile
+        const searchBox = document.getElementById('searchBox');
+        if (searchBox) {
+            searchBox.style.display = data.currentProfile === 'v2' ? 'flex' : 'none';
+        }
+        
         console.log('Loaded profiles:', data);
     } catch (error) {
         console.error('Failed to load profiles:', error);
@@ -85,7 +91,9 @@ async function initializeClient() {
     try {
         const BinaryWebSocketRpcTransport = window['tsMesh-transports'] && window['tsMesh-transports'].BinaryWebSocketRpcTransport;
         const RetryMiddleware = window['tsMesh-runtime'] && window['tsMesh-runtime'].RetryMiddleware;
+        const AuthTokenMiddleware = window['tsMesh-runtime'] && window['tsMesh-runtime'].AuthTokenMiddleware;
         const MiddlewareTransport = window['tsMesh-runtime'] && window['tsMesh-runtime'].MiddlewareTransport;
+        const setAuthContext = window['tsMesh-runtime'] && window['tsMesh-runtime'].setAuthContext;
 
         if (!BinaryWebSocketRpcTransport || !RetryMiddleware || !MiddlewareTransport) {
             throw new Error('Failed to load tsMesh packages. Bundles may not have loaded correctly.');
@@ -97,19 +105,33 @@ async function initializeClient() {
         if (typeof baseTransport.connect === 'function') await baseTransport.connect();
 
         // MiddlewareTransport accepts a base transport and an array of middleware instances
-        transport = new MiddlewareTransport(baseTransport, [ new RetryMiddleware(3, 200, 5000) ]);
+        // AuthTokenMiddleware automatically attaches auth tokens to all requests
+        const middlewares = [new RetryMiddleware(3, 200, 5000)];
+        if (AuthTokenMiddleware) {
+            middlewares.unshift(new AuthTokenMiddleware());
+        }
+        transport = new MiddlewareTransport(baseTransport, middlewares);
         // gateway variable isn't required for the dynamic proxy-based code; keep it for compatibility
         gateway = transport;
         
         updateStatus('connected');
         
-        // Display logged-in user info
+        // Display logged-in user info and set auth context
         const username = localStorage.getItem('username');
         if (username) {
             const userInfoEl = document.getElementById('userInfo');
             if (userInfoEl) {
                 const roles = JSON.parse(localStorage.getItem('roles') || '[]');
                 userInfoEl.textContent = `👤 ${username} (${roles.join(', ')})`;
+            }
+            
+            // Set auth context for subsequent requests
+            if (setAuthContext) {
+                setAuthContext({
+                    userId: localStorage.getItem('userId'),
+                    username: username,
+                    roles: JSON.parse(localStorage.getItem('roles') || '[]')
+                });
             }
         }
         

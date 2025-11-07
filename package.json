@@ -10,7 +10,7 @@
     "test": "turbo run test",
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
-    "example": "concurrently --kill-others-on-exit --delay 2000 \"npx tsx examples/posts/backend/gatewayServer.ts\" \"npx tsx examples/posts/backend/loginService.ts\" \"npx tsx examples/posts/backend/userService.ts\" \"npx tsx examples/posts/backend/postService.ts\" \"npx tsx examples/posts/backend/commentService.ts\" \"npx tsx examples/posts/frontend/server.ts\" \"npx tsx examples/posts/gatewayClient.ts\""
+    "example": "concurrently --kill-others-on-exit --delay 2000 \"npx tsx examples/posts/backend/gatewayServer.ts\" \"npx tsx examples/posts/backend/loginService.ts\" \"npx tsx examples/posts/backend/userService.ts\" \"npx tsx examples/posts/backend/userServiceV2.ts\" \"npx tsx examples/posts/backend/postService.ts\" \"npx tsx examples/posts/backend/commentService.ts\" \"npx tsx examples/posts/frontend/server.ts\" \"npx tsx examples/posts/gatewayClient.ts\""
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",

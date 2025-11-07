@@ -45,6 +45,7 @@ export class ServiceGateway {
   private serviceVersionMap: Map<string, string> = new Map() // Maps 'user' -> '1.0.0' (for config-based routing)
   private availableProfiles: Map<string, any> = new Map() // Profiles from config
   private currentProfile: string = 'default'
+  private serviceVersions: Map<string, Set<string>> = new Map() // Maps 'user' -> ['1.0.0', '2.0.0']
 
   /**
    * Register a service with the gateway
@@ -55,6 +56,14 @@ export class ServiceGateway {
 
     // Service key includes version if provided (e.g., 'user' or 'user@1.0.0')
     const serviceKey = version ? `${serviceName}@${version}` : serviceName
+
+    // Track available versions for this service
+    if (!this.serviceVersions.has(serviceName)) {
+      this.serviceVersions.set(serviceName, new Set())
+    }
+    if (version) {
+      this.serviceVersions.get(serviceName)!.add(version)
+    }
 
     // Store service endpoint
     const endpoint: ServiceEndpoint = {
@@ -216,9 +225,50 @@ export class ServiceGateway {
   /**
    * Find the versioned service key for a method (public for WebSocket gateway routing)
    * e.g., 'user.getById' -> 'user@1.0.0'
+   * 
+   * Priority:
+   * 1. Try to find a direct method mapping (fastest path)
+   * 2. If not found, check if the service has a configured version that supports this method
    */
   findServiceForMethod(method: string): string | null {
-    return this.methodToService.get(method) || null
+    // First try direct lookup (most common case)
+    const directMatch = this.methodToService.get(method)
+    if (directMatch) {
+      return directMatch
+    }
+
+    // If not found directly, extract the service name and check configured version
+    // e.g., 'user.searchUsers' -> 'user'
+    const lastDotIndex = method.lastIndexOf('.')
+    if (lastDotIndex === -1) {
+      return null
+    }
+
+    const serviceName = method.substring(0, lastDotIndex)
+    const methodName = method.substring(lastDotIndex + 1)
+
+    // Check if there's a configured version for this service
+    const configuredVersion = this.serviceVersionMap.get(serviceName)
+    if (configuredVersion) {
+      const versionedKey = `${serviceName}@${configuredVersion}`
+      const endpoint = this.services.get(versionedKey)
+      // If configured version has this method, use it
+      if (endpoint && endpoint.methodNames.has(methodName)) {
+        return versionedKey
+      }
+    }
+
+    // If configured version doesn't have it, try any registered version
+    for (const key of this.services.keys()) {
+      if (key === serviceName || key.startsWith(`${serviceName}@`)) {
+        const endpoint = this.services.get(key)
+        if (endpoint && endpoint.methodNames.has(methodName)) {
+          return key
+        }
+      }
+    }
+
+    return null
   }
 
   /**
@@ -276,6 +326,154 @@ export class ServiceGateway {
       profiles,
       currentProfile: this.currentProfile
     }
+  }
+
+  /**
+   * Get the complete service registry with all details
+   * Useful for visualizing what's running in the gateway
+   */
+  getServiceRegistry(): {
+    services: Array<{
+      key: string
+      name: string
+      version?: string
+      methods: string[]
+      registeredAt: string
+      requestCount: number
+    }>
+    registeredVersions: Record<string, string[]>
+    configuredVersions: Record<string, string[]>
+    summary: {
+      total: number
+      uniqueServices: number
+      activeProfiles: { name: string; current: boolean }[]
+    }
+  } {
+    const services = Array.from(this.services.entries()).map(([key, endpoint]) => ({
+      key,
+      name: endpoint.serviceName,
+      version: endpoint.version,
+      methods: Array.from(endpoint.methodNames).sort(),
+      registeredAt: endpoint.registeredAt.toISOString(),
+      requestCount: this.requestCounts.get(key) || 0
+    }))
+
+    // Build registered versions map (from actual running services)
+    const registeredVersions: Record<string, string[]> = {}
+    for (const [serviceName, versions] of this.serviceVersions) {
+      registeredVersions[serviceName] = Array.from(versions).sort()
+    }
+
+    // Build configured versions map (from gateway config profiles)
+    const configuredVersions: Record<string, string[]> = {}
+    const currentProfile = this.availableProfiles.get(this.currentProfile)
+    if (currentProfile && currentProfile.services) {
+      for (const [serviceName, serviceConfig] of Object.entries(currentProfile.services)) {
+        const version = (serviceConfig as any).defaultVersion
+        if (version) {
+          if (!configuredVersions[serviceName]) {
+            configuredVersions[serviceName] = []
+          }
+          configuredVersions[serviceName].push(version)
+        }
+      }
+    }
+
+    // Also collect all configured versions across all profiles
+    for (const [, profile] of this.availableProfiles) {
+      if (profile.services) {
+        for (const [serviceName, serviceConfig] of Object.entries(profile.services)) {
+          const version = (serviceConfig as any).defaultVersion
+          if (version) {
+            if (!configuredVersions[serviceName]) {
+              configuredVersions[serviceName] = []
+            }
+            if (!configuredVersions[serviceName].includes(version)) {
+              configuredVersions[serviceName].push(version)
+            }
+          }
+        }
+      }
+    }
+
+    // Sort all versions
+    for (const serviceName in configuredVersions) {
+      configuredVersions[serviceName] = configuredVersions[serviceName].sort()
+    }
+
+    const activeProfiles = Array.from(this.availableProfiles.keys()).map(name => ({
+      name,
+      current: name === this.currentProfile
+    }))
+
+    return {
+      services: services.sort((a, b) => a.name.localeCompare(b.name) || (a.version || '').localeCompare(b.version || '')),
+      registeredVersions,
+      configuredVersions,
+      summary: {
+        total: services.length,
+        uniqueServices: this.serviceVersions.size,
+        activeProfiles
+      }
+    }
+  }
+
+  /**
+   * Get detailed information about a specific service
+   */
+  getServiceDetails(serviceKey: string): {
+    key: string
+    name: string
+    version?: string
+    methods: string[]
+    registeredAt: string
+    requestCount: number
+    description?: string
+  } | null {
+    const endpoint = this.services.get(serviceKey)
+    if (!endpoint) {
+      return null
+    }
+
+    return {
+      key: serviceKey,
+      name: endpoint.serviceName,
+      version: endpoint.version,
+      methods: Array.from(endpoint.methodNames).sort(),
+      registeredAt: endpoint.registeredAt.toISOString(),
+      requestCount: this.requestCounts.get(serviceKey) || 0
+    }
+  }
+
+  /**
+   * Get method routing information - shows how methods are mapped to services
+   */
+  getMethodRouting(): {
+    method: string
+    serviceKey: string
+    serviceName: string
+    version?: string
+  }[] {
+    const routing: {
+      method: string
+      serviceKey: string
+      serviceName: string
+      version?: string
+    }[] = []
+
+    for (const [method, serviceKey] of this.methodToService.entries()) {
+      const endpoint = this.services.get(serviceKey)
+      if (endpoint) {
+        routing.push({
+          method,
+          serviceKey,
+          serviceName: endpoint.serviceName,
+          version: endpoint.version
+        })
+      }
+    }
+
+    return routing.sort((a, b) => a.method.localeCompare(b.method))
   }
 
   /**

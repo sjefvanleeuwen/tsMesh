@@ -43,6 +43,13 @@ header {
     flex-shrink: 0;
 }
 
+.header-center {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-shrink: 0;
+}
+
 h1 {
     font-size: 22px;
     font-weight: 600;
@@ -59,6 +66,70 @@ h1 {
     cursor: pointer;
     padding: 8px;
     color: #333;
+}
+
+/* Navigation Menu */
+.nav-menu-wrapper {
+    position: relative;
+}
+
+.nav-menu-btn {
+    padding: 8px 14px;
+    background: #f0f0f0;
+    color: #333;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.nav-menu-btn:hover {
+    background: #e0e0e0;
+}
+
+.nav-menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    min-width: 200px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    z-index: 101;
+    display: none;
+    margin-top: 4px;
+}
+
+.nav-menu.open {
+    display: flex;
+    flex-direction: column;
+}
+
+.nav-menu button {
+    padding: 10px 16px;
+    background: none;
+    border: none;
+    text-align: left;
+    font-size: 13px;
+    color: #333;
+    cursor: pointer;
+    transition: background 0.2s;
+    border-bottom: 1px solid #f0f0f0;
+}
+
+.nav-menu button:last-child {
+    border-bottom: none;
+}
+
+.nav-menu button:hover {
+    background: #f9f9f9;
+}
+
+.nav-menu button:active {
+    background: #f0f0f0;
 }
 
 /* Mobile: Show hamburger menu */
@@ -590,6 +661,150 @@ select:focus {
     border-radius: 3px;
     border-left: 3px solid #f5222d;
     margin-bottom: 20px;
+}
+
+.config-display {
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 20px;
+}
+
+.config-display pre {
+    background: #f5f5f5;
+    padding: 15px;
+    border-radius: 3px;
+    overflow-x: auto;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #333;
+}
+
+.registry-display {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.registry-section {
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 16px;
+}
+
+.registry-section h3 {
+    margin: 0 0 12px 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: #333;
+}
+
+.health-status {
+    background: #f9f9f9;
+    padding: 12px;
+    border-radius: 3px;
+    border-left: 3px solid #28a745;
+}
+
+.health-status p {
+    margin: 6px 0;
+    font-size: 13px;
+    color: #555;
+}
+
+.services-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.services-table th {
+    background: #f0f0f0;
+    padding: 10px;
+    text-align: left;
+    font-weight: 600;
+    border-bottom: 1px solid #ddd;
+    color: #333;
+}
+
+.services-table td {
+    padding: 10px;
+    border-bottom: 1px solid #eee;
+    color: #555;
+}
+
+.services-table tbody tr:hover {
+    background: #f9f9f9;
+}
+
+.routing-list {
+    list-style: none;
+    margin: 12px 0;
+    padding: 0;
+}
+
+.routing-list li {
+    padding: 8px;
+    margin-bottom: 6px;
+    background: #f9f9f9;
+    border-radius: 3px;
+    border-left: 2px solid #0066cc;
+    font-size: 12px;
+    color: #555;
+}
+
+.routing-list code {
+    background: white;
+    padding: 2px 6px;
+    border-radius: 2px;
+    border: 1px solid #eee;
+    font-family: 'Courier New', monospace;
+    color: #0066cc;
+}
+
+.versions-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px;
+}
+
+.version-card {
+    background: #f9f9f9;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.version-card strong {
+    font-size: 14px;
+    color: #333;
+}
+
+.version-badges {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.version-badge {
+    background: linear-gradient(135deg, #0066cc 0%, #0052a3 100%);
+    color: white;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.version-badge.configured {
+    background: linear-gradient(135deg, #ff9800 0%, #f57c00 100%);
+}
+
+.version-badge.registered {
+    background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
 }
 
 /* Menu Overlay for Mobile */

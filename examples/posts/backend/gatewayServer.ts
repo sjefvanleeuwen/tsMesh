@@ -100,6 +100,57 @@ async function startGateway() {
       return
     }
 
+    // GET /api/registry - Get complete service registry
+    if (req.method === 'GET' && req.url === '/api/registry') {
+      const registry = gateway.getServiceRegistry()
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(registry, null, 2))
+      return
+    }
+
+    // GET /api/registry/services - Get all registered services
+    if (req.method === 'GET' && req.url === '/api/registry/services') {
+      const registry = gateway.getServiceRegistry()
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(registry.services, null, 2))
+      return
+    }
+
+    // GET /api/registry/services/:serviceKey - Get details about a specific service
+    if (req.method === 'GET' && req.url?.startsWith('/api/registry/services/')) {
+      const serviceKey = req.url.substring('/api/registry/services/'.length).split('?')[0]
+      const details = gateway.getServiceDetails(decodeURIComponent(serviceKey))
+      if (details) {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify(details, null, 2))
+      } else {
+        res.writeHead(404, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: 'Service not found' }, null, 2))
+      }
+      return
+    }
+
+    // GET /api/registry/methods - Get method to service routing
+    if (req.method === 'GET' && req.url === '/api/registry/methods') {
+      const routing = gateway.getMethodRouting()
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(routing, null, 2))
+      return
+    }
+
+    // GET /api/registry/health - Get gateway health status
+    if (req.method === 'GET' && req.url === '/api/registry/health') {
+      const registry = gateway.getServiceRegistry()
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({
+        status: 'healthy',
+        servicesRunning: registry.summary.total,
+        currentProfile: registry.summary.activeProfiles.find(p => p.current)?.name || 'unknown',
+        timestamp: new Date().toISOString()
+      }, null, 2))
+      return
+    }
+
     // POST /api/profiles/switch - Switch to a different profile
     if (req.method === 'POST' && req.url?.startsWith('/api/profiles/switch')) {
       let body = ''
@@ -133,8 +184,13 @@ async function startGateway() {
 
   httpServer.listen(4001, () => {
     console.log('📡 HTTP API Listening on http://localhost:4001')
-    console.log('   GET  /api/profiles         - List available profiles')
-    console.log('   POST /api/profiles/switch  - Switch profile\n')
+    console.log('   GET  /api/profiles              - List available profiles')
+    console.log('   POST /api/profiles/switch       - Switch profile')
+    console.log('   GET  /api/registry              - Get complete service registry')
+    console.log('   GET  /api/registry/services     - Get all registered services')
+    console.log('   GET  /api/registry/services/:key - Get details about a service')
+    console.log('   GET  /api/registry/methods      - Get method routing info')
+    console.log('   GET  /api/registry/health       - Get gateway health status\n')
   })
 
   // Make gateway available globally for service registration

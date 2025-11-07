@@ -1,74 +1,34 @@
-import { startService, applyAuthMiddleware, getAuthContext } from '../../../packages/runtime/src/index'
+import { startService, applyAuthMiddleware } from '../../../packages/runtime/src/index'
+import { UserService } from './userService'
 
 /**
- * User Service V2 - Self-Registering with Auth + Search
+ * User Service V2 - Extends V1 with Search Capability
  * 
  * Demonstrates service versioning by adding search capability to v1
  * V2 is backward compatible (all v1 methods still work) with NEW searchUsers method
  * 
  * Usage:
- * USER_VERSION=2.0.0 ts-node userServiceV2.ts
- * or
- * npx tsx --env-file=.env userServiceV2.ts (with USER_VERSION=2.0.0 in .env)
+ * npx tsx userServiceV2.ts
  */
-
-class UserServiceV2 {
-  private users = new Map<number, { id: number; name: string; email: string; username: string; password: string; roles: string[] }>([
-    [1, { id: 1, name: 'Alice', email: 'alice@example.com', username: 'alice', password: 'password123', roles: ['admin'] }],
-    [2, { id: 2, name: 'Bob', email: 'bob@example.com', username: 'bob', password: 'password456', roles: ['user'] }],
-    [3, { id: 3, name: 'Charlie', email: 'charlie@example.com', username: 'charlie', password: 'password789', roles: ['user'] }]
-  ])
-
-  // ===== V1 METHODS (backward compatible) =====
-
-  async getById(params: { id: number }) {
-    return this.users.get(params.id) || { error: 'User not found' }
+class UserServiceV2 extends UserService {
+  /**
+   * Override auth config to add searchUsers permission
+   */
+  getAuthConfig(): Array<{ method: string; roles: string[] }> {
+    // Get base config from parent
+    const baseConfig = super.getAuthConfig()
+    // Add v2-specific auth rule
+    return [
+      ...baseConfig,
+      {
+        method: 'searchUsers',
+        roles: ['admin', 'user'], // NEW in v2 - searchUsers requires auth
+      },
+    ]
   }
-
-  async listAll() {
-    return Array.from(this.users.values()).map(u => {
-      const { password, ...userWithoutPassword } = u
-      return userWithoutPassword
-    })
-  }
-
-  async create(params: { name: string; email: string; username: string; password: string; roles?: string[] }) {
-    const id = Math.max(...this.users.keys()) + 1
-    const user = { id, ...params, roles: params.roles || ['user'] }
-    this.users.set(id, user)
-    const { password, ...userWithoutPassword } = user
-    return userWithoutPassword
-  }
-
-  async getMe() {
-    const authContext = getAuthContext()
-    if (!authContext || !authContext.userId) {
-      throw new Error('Not authenticated')
-    }
-    const user = this.users.get(Number(authContext.userId))
-    if (!user) {
-      return { error: 'User not found' }
-    }
-    const { password, ...userWithoutPassword } = user
-    return userWithoutPassword
-  }
-
-  async verifyCredentials(params: { username: string; password: string }) {
-    const user = Array.from(this.users.values()).find(u => u.username === params.username)
-    if (!user || user.password !== params.password) {
-      const err: any = new Error('Invalid credentials')
-      err.code = -32099
-      throw err
-    }
-    // Return user data without password for token generation
-    const { password, ...userWithoutPassword } = user
-    return userWithoutPassword
-  }
-
-  // ===== V2 NEW METHODS =====
 
   /**
-   * Search users by name or email
+   * V2 NEW METHOD: Search users by name or email
    * NEW in v2.0.0 - allows full-text search across user database
    */
   async searchUsers(params: { query: string }) {
@@ -80,46 +40,15 @@ class UserServiceV2 {
       return matchesName || matchesEmail || matchesUsername
     })
 
-    return results.map(u => {
-      const { password, ...userWithoutPassword } = u
-      return userWithoutPassword
-    })
+    return results.map(u => this.stripPassword(u))
   }
 }
 
 // Create service instance
 const userService = new UserServiceV2()
 
-// Define auth config for the service (includes new searchUsers method)
-const authConfig = [
-  {
-    method: 'listAll',
-    roles: ['admin'],
-  },
-  {
-    method: 'getById',
-    roles: ['admin', 'user'],
-  },
-  {
-    method: 'create',
-    roles: ['admin'],
-  },
-  {
-    method: 'getMe',
-    roles: ['admin', 'user'],
-  },
-  {
-    method: 'verifyCredentials',
-    roles: [], // Public method, no auth required (for login service)
-  },
-  {
-    method: 'searchUsers',
-    roles: ['admin', 'user'], // NEW in v2 - searchUsers requires auth
-  },
-]
-
-// Apply auth middleware to service
-applyAuthMiddleware(userService, authConfig)
+// Apply auth middleware to service using the service's auth config
+applyAuthMiddleware(userService, userService.getAuthConfig())
 
 // Start the service with v2.0.0 version
 startService('user', userService, { version: '2.0.0' }).catch((err) => {

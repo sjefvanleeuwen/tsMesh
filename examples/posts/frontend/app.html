@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>tsMesh Social Network</title>
+    <title>tsMesh Ops</title>
     <link rel="stylesheet" href="app.css">
     <script>
         // Check authentication on page load
@@ -32,12 +32,183 @@
             sidebar.classList.remove('open');
         }
 
+        function toggleNavMenu() {
+            const navMenu = document.getElementById('navMenu');
+            navMenu.classList.toggle('open');
+        }
+
+        function closeNavMenu() {
+            const navMenu = document.getElementById('navMenu');
+            navMenu.classList.remove('open');
+        }
+
+        function switchView(view) {
+            const mainContent = document.getElementById('mainContent');
+            const configView = document.getElementById('configView');
+            const feedView = document.getElementById('feedView');
+            
+            if (view === 'feed') {
+                feedView.style.display = 'flex';
+                configView.style.display = 'none';
+            } else if (view === 'config') {
+                feedView.style.display = 'none';
+                configView.style.display = 'block';
+                loadGatewayConfig();
+            }
+            closeNavMenu();
+        }
+
+        async function loadGatewayConfig() {
+            try {
+                // Load both profiles and registry for comprehensive view
+                const [profilesRes, registryRes, healthRes] = await Promise.all([
+                    fetch('http://localhost:4001/api/profiles'),
+                    fetch('http://localhost:4001/api/registry'),
+                    fetch('http://localhost:4001/api/registry/health')
+                ]);
+
+                const profiles = await profilesRes.json();
+                const registry = await registryRes.json();
+                const health = await healthRes.json();
+
+                const configContent = document.getElementById('configContent');
+                
+                // Create formatted display
+                let html = '<div class="registry-display">';
+                
+                // Health Status
+                html += '<div class="registry-section">';
+                html += '<h3>📊 Gateway Health</h3>';
+                html += `<div class="health-status">`;
+                html += `  <p><strong>Status:</strong> <span style="color: green;">${health.status}</span></p>`;
+                html += `  <p><strong>Total Services:</strong> ${health.servicesRunning}</p>`;
+                html += `  <p><strong>Unique Services:</strong> ${registry.summary.uniqueServices}</p>`;
+                html += `  <p><strong>Current Profile:</strong> ${health.currentProfile}</p>`;
+                html += `  <p><strong>Timestamp:</strong> ${new Date(health.timestamp).toLocaleString()}</p>`;
+                html += `</div>`;
+                html += '</div>';
+
+                // Available Versions
+                html += '<div class="registry-section">';
+                html += '<h3>📦 Available Versions</h3>';
+                
+                // Show configured versions from gateway-config.yaml
+                const hasConfigured = Object.keys(registry.configuredVersions).length > 0;
+                if (hasConfigured) {
+                    html += '<div style="margin-bottom: 16px;">';
+                    html += '<h4 style="font-size: 12px; color: #666; margin-bottom: 8px;">📋 Configured (from gateway-config.yaml)</h4>';
+                    html += '<div class="versions-grid">';
+                    for (const [serviceName, versions] of Object.entries(registry.configuredVersions)) {
+                        html += `<div class="version-card">`;
+                        html += `  <strong>${serviceName}</strong>`;
+                        html += `  <div class="version-badges">`;
+                        versions.forEach(v => {
+                            html += `<span class="version-badge configured">${v}</span>`;
+                        });
+                        html += `  </div>`;
+                        html += `</div>`;
+                    }
+                    html += '</div>';
+                    html += '</div>';
+                }
+
+                // Show registered versions from running services
+                const hasRegistered = Object.keys(registry.registeredVersions).length > 0;
+                if (hasRegistered) {
+                    html += '<div>';
+                    html += '<h4 style="font-size: 12px; color: #666; margin-bottom: 8px;">✓ Registered (running services)</h4>';
+                    html += '<div class="versions-grid">';
+                    for (const [serviceName, versions] of Object.entries(registry.registeredVersions)) {
+                        html += `<div class="version-card">`;
+                        html += `  <strong>${serviceName}</strong>`;
+                        html += `  <div class="version-badges">`;
+                        versions.forEach(v => {
+                            html += `<span class="version-badge registered">${v}</span>`;
+                        });
+                        html += `  </div>`;
+                        html += `</div>`;
+                    }
+                    html += '</div>';
+                    html += '</div>';
+                } else {
+                    html += '<p style="color: #999;">No services registered yet</p>';
+                }
+                html += '</div>';
+
+                // Profiles
+                html += '<div class="registry-section">';
+                html += '<h3>🔧 Available Profiles</h3>';
+                html += '<ul>';
+                profiles.profiles.forEach(p => {
+                    const isCurrent = p.name === profiles.currentProfile ? ' ✓ (current)' : '';
+                    html += `<li><strong>${p.name}</strong>${isCurrent}: ${p.description}</li>`;
+                });
+                html += '</ul>';
+                html += '</div>';
+
+                // Services
+                html += '<div class="registry-section">';
+                html += '<h3>🚀 Registered Services</h3>';
+                if (registry.services.length === 0) {
+                    html += '<p style="color: #999;">No services currently registered</p>';
+                } else {
+                    html += '<table class="services-table">';
+                    html += '<thead><tr><th>Service</th><th>Version</th><th>Methods</th><th>Requests</th><th>Registered</th></tr></thead>';
+                    html += '<tbody>';
+                    registry.services.forEach(svc => {
+                        const methods = svc.methods.join(', ');
+                        const registered = new Date(svc.registeredAt).toLocaleTimeString();
+                        html += `<tr>`;
+                        html += `  <td><strong>${svc.name}</strong></td>`;
+                        html += `  <td>${svc.version || 'N/A'}</td>`;
+                        html += `  <td><small>${methods}</small></td>`;
+                        html += `  <td>${svc.requestCount}</td>`;
+                        html += `  <td><small>${registered}</small></td>`;
+                        html += `</tr>`;
+                    });
+                    html += '</tbody>';
+                    html += '</table>';
+                }
+                html += '</div>';
+
+                // Method Routing
+                html += '<div class="registry-section">';
+                html += '<h3>🔗 Method Routing</h3>';
+                html += '<details>';
+                html += '<summary>View method-to-service mappings</summary>';
+                const routing = await (await fetch('http://localhost:4001/api/registry/methods')).json();
+                if (routing.length === 0) {
+                    html += '<p style="color: #999;">No method mappings</p>';
+                } else {
+                    html += '<ul class="routing-list">';
+                    routing.forEach(r => {
+                        html += `<li><code>${r.method}</code> → <strong>${r.serviceName}</strong> (${r.version || '1.0.0'})</li>`;
+                    });
+                    html += '</ul>';
+                }
+                html += '</details>';
+                html += '</div>';
+
+                html += '</div>';
+                configContent.innerHTML = html;
+            } catch (error) {
+                const configContent = document.getElementById('configContent');
+                configContent.innerHTML = '<div class="error-box">Failed to load gateway configuration: ' + error.message + '</div>';
+            }
+        }
+
         // Close menu when clicking outside
         document.addEventListener('click', (e) => {
             const sidebar = document.getElementById('sidebar');
             const hamburger = document.querySelector('.hamburger');
             if (sidebar && !sidebar.contains(e.target) && !hamburger.contains(e.target)) {
                 closeMenu();
+            }
+            
+            const navMenu = document.getElementById('navMenu');
+            const navMenuBtn = document.querySelector('.nav-menu-btn');
+            if (navMenu && !navMenu.contains(e.target) && !navMenuBtn.contains(e.target)) {
+                closeNavMenu();
             }
         });
     </script>
@@ -46,7 +217,16 @@
     <header>
         <div class="header-left">
             <button class="hamburger" onclick="toggleMenu()">☰</button>
-            <h1>🌐 tsMesh Social Network</h1>
+            <h1>⚡ tsMesh Ops</h1>
+        </div>
+        <div class="header-center">
+            <div class="nav-menu-wrapper">
+                <button class="nav-menu-btn" onclick="toggleNavMenu()">Views ▼</button>
+                <div id="navMenu" class="nav-menu">
+                    <button onclick="switchView('feed')">📰 Feed</button>
+                    <button onclick="switchView('config')">⚙️ Gateway Config</button>
+                </div>
+            </div>
         </div>
         <div class="header-right">
             <span id="statusBadge" class="status-badge disconnected">Disconnected</span>
@@ -92,39 +272,50 @@
     </aside>
 
     <!-- Main Content Area -->
-    <main class="main-content">
+    <main class="main-content" id="mainContent">
         <div id="errorBox" style="display: none;" class="error-box"></div>
 
-        <!-- Compose Post Section -->
-        <section class="compose-section">
-            <div class="compose-box">
-                <h2>✍️ Write a Post</h2>
-                <div class="form-group">
-                    <label for="authorSelect">Post as:</label>
-                    <select id="authorSelect">
-                        <option value="">Select a user...</option>
-                    </select>
+        <!-- Feed View -->
+        <div id="feedView" style="display: flex; flex-direction: column; width: 100%; flex: 1;">
+            <!-- Compose Post Section -->
+            <section class="compose-section">
+                <div class="compose-box">
+                    <h2>✍️ Write a Post</h2>
+                    <div class="form-group">
+                        <label for="authorSelect">Post as:</label>
+                        <select id="authorSelect">
+                            <option value="">Select a user...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="postTitle">Title</label>
+                        <input type="text" id="postTitle" placeholder="What's on your mind?">
+                    </div>
+                    <div class="form-group">
+                        <label for="postContent">Content</label>
+                        <textarea id="postContent" placeholder="Share your thoughts..."></textarea>
+                    </div>
+                    <div class="button-group">
+                        <button onclick="publishPost()">📤 Publish</button>
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label for="postTitle">Title</label>
-                    <input type="text" id="postTitle" placeholder="What's on your mind?">
-                </div>
-                <div class="form-group">
-                    <label for="postContent">Content</label>
-                    <textarea id="postContent" placeholder="Share your thoughts..."></textarea>
-                </div>
-                <div class="button-group">
-                    <button onclick="publishPost()">📤 Publish</button>
-                </div>
-            </div>
-        </section>
+            </section>
 
-        <!-- Posts Feed Section -->
-        <section class="feed-section">
-            <div class="posts-container" id="postsFeed">
-                <div class="loading">Loading posts...</div>
+            <!-- Posts Feed Section -->
+            <section class="feed-section">
+                <div class="posts-container" id="postsFeed">
+                    <div class="loading">Loading posts...</div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Config View -->
+        <div id="configView" style="display: none; padding: 20px; overflow-y: auto;">
+            <h2>⚙️ Gateway Configuration</h2>
+            <div id="configContent" class="config-display">
+                <div class="loading">Loading configuration...</div>
             </div>
-        </section>
+        </div>
     </main>
     </div>
 

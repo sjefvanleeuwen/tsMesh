@@ -42,10 +42,26 @@
     <div class="container">
         <div id="errorBox" style="display: none;" class="error-box"></div>
 
+        <!-- Profile/Version Selector -->
+        <div class="profile-selector">
+            <label for="profileSelect">🔧 Gateway Profile:</label>
+            <select id="profileSelect" onchange="switchProfile()">
+                <option value="">Loading profiles...</option>
+            </select>
+            <span class="profile-info" id="profileInfo">Current: loading...</span>
+        </div>
+
         <div class="main">
             <!-- Sidebar: Users List -->
             <div class="sidebar">
                 <h2>👥 Users</h2>
+                
+                <!-- Search Box (v2 only) -->
+                <div id="searchBox" style="display: none;" class="search-box">
+                    <input type="text" id="searchInput" placeholder="Search users..." onkeyup="searchUsers()">
+                    <button onclick="clearSearch()">Clear</button>
+                </div>
+                
                 <ul class="user-list" id="usersList">
                     <li class="empty-state"><p>Loading users...</p></li>
                 </ul>

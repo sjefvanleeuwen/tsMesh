@@ -5,10 +5,12 @@ import { IUserService } from '../proxies/userProxy'
  * Login Service
  * Handles user authentication and token generation
  * 
- * Calls UserService through the gateway to verify credentials
+ * Calls UserService v1.0.0 through the gateway to verify credentials
  */
 
-const userServiceClient = new GatewayServiceClient<IUserService>('user')
+// Use explicit version for user service - login service is version-independent
+// but calls a specific version of the user service
+const userServiceClient = new GatewayServiceClient<IUserService>('user@1.0.0')
 const userService = userServiceClient.getProxy()
 
 class LoginService {
@@ -59,7 +61,7 @@ class LoginService {
 
 async function startLoginService() {
   const loginService = new LoginService()
-  await startService('login', loginService)
+  await startService('login', loginService, { version: '1.0.0' })
 }
 
 startLoginService().catch(console.error)

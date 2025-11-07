@@ -13,8 +13,10 @@
     "example": "concurrently --kill-others-on-exit --delay 2000 \"npx tsx examples/posts/backend/gatewayServer.ts\" \"npx tsx examples/posts/backend/loginService.ts\" \"npx tsx examples/posts/backend/userService.ts\" \"npx tsx examples/posts/backend/postService.ts\" \"npx tsx examples/posts/backend/commentService.ts\" \"npx tsx examples/posts/frontend/server.ts\" \"npx tsx examples/posts/gatewayClient.ts\""
   },
   "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^20.10.0",
     "concurrently": "^9.2.1",
+    "js-yaml": "^4.1.0",
     "prettier": "^3.1.0",
     "turbo": "^2.6.0",
     "typescript": "^5.3.3",

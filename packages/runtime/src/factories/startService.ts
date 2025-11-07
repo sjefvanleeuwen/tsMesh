@@ -1,6 +1,11 @@
 import { ServiceAdapter } from '../proxy'
 import { ServiceClient } from '../client'
 
+export interface StartServiceOptions {
+  gatewayUrl?: string
+  version?: string
+}
+
 /**
  * Generic service startup factory
  * 
@@ -19,9 +24,23 @@ import { ServiceClient } from '../client'
  * 
  * const service = new MyService()
  * await startService('myservice', service)
+ * // or with version:
+ * await startService('myservice', service, { version: '2.0.0' })
  * ```
  */
-export async function startService(serviceName: string, serviceInstance: any, gatewayUrl?: string): Promise<void> {
+export async function startService(
+  serviceName: string,
+  serviceInstance: any,
+  options?: string | StartServiceOptions
+): Promise<void> {
+  // Handle backward compatibility: if string is passed, treat it as gatewayUrl
+  let resolvedOptions: StartServiceOptions = {}
+  if (typeof options === 'string') {
+    resolvedOptions = { gatewayUrl: options }
+  } else if (options) {
+    resolvedOptions = options
+  }
+
   // Extract method names from the service instance
   const adapter = new ServiceAdapter(serviceName, serviceInstance)
   const methodNames = adapter.getMethodNames()
@@ -30,7 +49,8 @@ export async function startService(serviceName: string, serviceInstance: any, ga
   const client = new ServiceClient({
     serviceName,
     serviceInstance,
-    gatewayUrl
+    version: resolvedOptions.version,
+    gatewayUrl: resolvedOptions.gatewayUrl
   })
 
   // Start the client (connects and registers with gateway)

@@ -6,6 +6,7 @@ import { Transport, RpcRequest, RpcResponse } from '@tsmesh/transports'
  */
 export interface ServiceRegistration {
   serviceName: string
+  version?: string // e.g., '1.0.0', '2.0.0'
   methodNames: string[] // e.g., ['getById', 'listAll', 'create']
   transport: Transport
 }
@@ -15,6 +16,7 @@ export interface ServiceRegistration {
  */
 interface ServiceEndpoint {
   serviceName: string
+  version?: string
   methodNames: Set<string>
   transport: Transport
   registeredAt: Date
@@ -38,51 +40,59 @@ interface ServiceEndpoint {
  */
 export class ServiceGateway {
   private services: Map<string, ServiceEndpoint> = new Map()
-  private methodToService: Map<string, string> = new Map() // Maps 'user.getById' -> 'user'
+  private methodToService: Map<string, string> = new Map() // Maps 'user.getById' -> 'user@1.0.0'
   private requestCounts: Map<string, number> = new Map()
+  private serviceVersionMap: Map<string, string> = new Map() // Maps 'user' -> '1.0.0' (for config-based routing)
+  private availableProfiles: Map<string, any> = new Map() // Profiles from config
+  private currentProfile: string = 'default'
 
   /**
    * Register a service with the gateway
    * The service provides its own transport and method names
    */
   registerService(registration: ServiceRegistration): void {
-    const { serviceName, methodNames, transport } = registration
+    const { serviceName, version, methodNames, transport } = registration
+
+    // Service key includes version if provided (e.g., 'user' or 'user@1.0.0')
+    const serviceKey = version ? `${serviceName}@${version}` : serviceName
 
     // Store service endpoint
     const endpoint: ServiceEndpoint = {
       serviceName,
+      version,
       methodNames: new Set(methodNames),
       transport,
       registeredAt: new Date()
     }
 
-    this.services.set(serviceName, endpoint)
-    this.requestCounts.set(serviceName, 0)
+    this.services.set(serviceKey, endpoint)
+    this.requestCounts.set(serviceKey, 0)
 
-    // Register method-to-service mappings
+    // Register method-to-service mappings (including version)
     for (const methodName of methodNames) {
       const fullMethodName = `${serviceName}.${methodName}`
-      this.methodToService.set(fullMethodName, serviceName)
+      this.methodToService.set(fullMethodName, serviceKey)
       console.log(`  ✓ ${fullMethodName}`)
     }
 
-    console.log(`✓ Service "${serviceName}" registered with ${methodNames.length} methods\n`)
+    console.log(`✓ Service "${serviceKey}" registered with ${methodNames.length} methods\n`)
   }
 
   /**
-   * Unregister a service
+   * Unregister a service (supports version in key)
    */
-  unregisterService(serviceName: string): void {
-    const endpoint = this.services.get(serviceName)
+  unregisterService(serviceKey: string): void {
+    const endpoint = this.services.get(serviceKey)
     if (endpoint) {
       // Remove method mappings
+      const serviceName = endpoint.serviceName
       for (const methodName of endpoint.methodNames) {
         const fullMethodName = `${serviceName}.${methodName}`
         this.methodToService.delete(fullMethodName)
       }
-      this.services.delete(serviceName)
-      this.requestCounts.delete(serviceName)
-      console.log(`✗ Service "${serviceName}" unregistered`)
+      this.services.delete(serviceKey)
+      this.requestCounts.delete(serviceKey)
+      console.log(`✗ Service "${serviceKey}" unregistered`)
     }
   }
 
@@ -203,7 +213,87 @@ export class ServiceGateway {
     return endpoint ? Array.from(endpoint.methodNames) : []
   }
 
-  private findServiceForMethod(method: string): string | null {
+  /**
+   * Find the versioned service key for a method (public for WebSocket gateway routing)
+   * e.g., 'user.getById' -> 'user@1.0.0'
+   */
+  findServiceForMethod(method: string): string | null {
     return this.methodToService.get(method) || null
+  }
+
+  /**
+   * Set the default version for a service (used for config-based routing)
+   * e.g., setServiceVersion('user', '1.0.0')
+   */
+  setServiceVersion(serviceName: string, version: string): void {
+    this.serviceVersionMap.set(serviceName, version)
+  }
+
+  /**
+   * Resolve a service name to a versioned key using config mappings
+   * e.g., resolveServiceName('user') -> 'user@1.0.0' (based on config)
+   */
+  resolveServiceName(serviceName: string): string | null {
+    // First check if there's a configured version for this service
+    const configuredVersion = this.serviceVersionMap.get(serviceName)
+    if (configuredVersion) {
+      const versionedKey = `${serviceName}@${configuredVersion}`
+      // Verify this versioned service is actually registered
+      if (this.services.has(versionedKey)) {
+        return versionedKey
+      }
+    }
+
+    // Fallback: look for any registered version of this service
+    for (const key of this.services.keys()) {
+      if (key === serviceName || key.startsWith(`${serviceName}@`)) {
+        return key
+      }
+    }
+
+    return null
+  }
+
+  /**
+   * Store available profiles from config (called by gateway server during initialization)
+   */
+  setAvailableProfiles(profiles: Map<string, any>, currentProfile: string): void {
+    this.availableProfiles = profiles
+    this.currentProfile = currentProfile
+  }
+
+  /**
+   * Get available profiles and current profile
+   * Returns profile names and descriptions for UI selection
+   */
+  getAvailableProfiles(): { profiles: { name: string; description: string }[]; currentProfile: string } {
+    const profiles = Array.from(this.availableProfiles.entries()).map(([name, config]) => ({
+      name,
+      description: (config as any).description || `Profile: ${name}`
+    }))
+
+    return {
+      profiles,
+      currentProfile: this.currentProfile
+    }
+  }
+
+  /**
+   * Switch to a different profile and update service version mappings
+   */
+  switchProfile(profileName: string): boolean {
+    const profile = this.availableProfiles.get(profileName)
+    if (!profile || !profile.services) {
+      return false
+    }
+
+    // Update service version mappings for the new profile
+    for (const [serviceName, serviceConfig] of Object.entries(profile.services)) {
+      const version = (serviceConfig as any).defaultVersion || '1.0.0'
+      this.setServiceVersion(serviceName, version)
+    }
+
+    this.currentProfile = profileName
+    return true
   }
 }

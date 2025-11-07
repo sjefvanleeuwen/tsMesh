@@ -33,9 +33,9 @@ class CommentService {
   }
 }
 
-// Start the service using the factory
+// Start the service using the factory with explicit version
 const commentService = new CommentService()
-startService('comment', commentService).catch((err: any) => {
+startService('comment', commentService, { version: '1.0.0' }).catch((err: any) => {
   console.error('Failed to start Comment Service:', err)
   setTimeout(() => process.exit(1), 500)
 })

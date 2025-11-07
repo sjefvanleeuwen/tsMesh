@@ -1,6 +1,85 @@
 // Initialize the transport and RPC client
 let transport;
 let gateway;
+let currentProfile = 'default';
+
+async function loadAvailableProfiles() {
+    try {
+        const response = await fetch('http://localhost:4001/api/profiles');
+        const data = await response.json();
+        
+        currentProfile = data.currentProfile;
+        const profileSelect = document.getElementById('profileSelect');
+        const profileInfo = document.getElementById('profileInfo');
+        
+        profileSelect.innerHTML = '';
+        data.profiles.forEach(profile => {
+            const option = document.createElement('option');
+            option.value = profile.name;
+            option.textContent = profile.description;
+            if (profile.name === data.currentProfile) {
+                option.selected = true;
+            }
+            profileSelect.appendChild(option);
+        });
+        
+        if (profileInfo) {
+            profileInfo.textContent = `Current: ${data.currentProfile}`;
+        }
+        
+        console.log('Loaded profiles:', data);
+    } catch (error) {
+        console.error('Failed to load profiles:', error);
+        const profileSelect = document.getElementById('profileSelect');
+        profileSelect.innerHTML = '<option value="">Failed to load profiles</option>';
+    }
+}
+
+async function switchProfile() {
+    const profileSelect = document.getElementById('profileSelect');
+    const newProfile = profileSelect.value;
+    
+    if (!newProfile) return;
+    
+    try {
+        const response = await fetch('http://localhost:4001/api/profiles/switch', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ profile: newProfile })
+        });
+        
+        const data = await response.json();
+        if (data.success) {
+            currentProfile = newProfile;
+            const profileInfo = document.getElementById('profileInfo');
+            if (profileInfo) {
+                profileInfo.textContent = `Current: ${newProfile}`;
+            }
+            console.log(`Switched to profile: ${newProfile}`);
+            
+            // Show/hide search box based on profile
+            const searchBox = document.getElementById('searchBox');
+            if (searchBox) {
+                searchBox.style.display = newProfile === 'v2' ? 'flex' : 'none';
+            }
+            
+            // Clear search and reload users to reflect any service changes
+            const searchInput = document.getElementById('searchInput');
+            if (searchInput) {
+                searchInput.value = '';
+            }
+            allUsers = [];
+            loadUsers();
+        } else {
+            showError('Failed to switch profile: ' + data.error);
+        }
+    } catch (error) {
+        console.error('Error switching profile:', error);
+        showError('Error switching profile: ' + error.message);
+    }
+}
 
 async function initializeClient() {
     try {
@@ -34,6 +113,9 @@ async function initializeClient() {
             }
         }
         
+        // Load available profiles from gateway
+        await loadAvailableProfiles();
+        
         console.log('Connected to tsMesh gateway');
     } catch (error) {
         console.error('Failed to initialize client:', error);
@@ -43,6 +125,7 @@ async function initializeClient() {
 }
 
 // Create a dynamic service proxy for RPC calls
+// The gateway will handle version routing based on its YAML configuration
 function createServiceProxy(transport, serviceName) {
     return new Proxy({}, {
         get: (target, method) => {
@@ -84,6 +167,50 @@ let allUsers = [];
 let allPosts = [];
 let selectedCommentAuthor = null;
 
+// Search users (v2 only)
+async function searchUsers() {
+    const searchInput = document.getElementById('searchInput');
+    const query = searchInput.value.trim();
+    
+    if (!query) {
+        // If search is empty, reload all users
+        loadUsers();
+        return;
+    }
+    
+    try {
+        const userService = createServiceProxy(transport, 'user');
+        
+        // Try to use searchUsers method (v2 has this)
+        try {
+            allUsers = await userService.searchUsers({ query });
+        } catch (error) {
+            // Fallback: if searchUsers doesn't exist, do client-side filtering (v1)
+            console.log('searchUsers not available, filtering client-side');
+            const allUsersList = await userService.listAll({});
+            const queryLower = query.toLowerCase();
+            allUsers = allUsersList.filter(u => 
+                u.name.toLowerCase().includes(queryLower) ||
+                u.email.toLowerCase().includes(queryLower) ||
+                u.username.toLowerCase().includes(queryLower)
+            );
+        }
+        
+        // Render the filtered list
+        renderUserList();
+    } catch (error) {
+        console.error('Error searching users:', error);
+        showError('Search failed: ' + error.message);
+    }
+}
+
+// Clear search
+function clearSearch() {
+    const searchInput = document.getElementById('searchInput');
+    searchInput.value = '';
+    loadUsers();
+}
+
 // Update connection status
 function updateStatus(status) {
     const badge = document.getElementById('statusBadge');
@@ -103,6 +230,41 @@ function showError(message) {
             errorBox.style.display = 'none';
         }, 5000);
     }
+}
+
+// Render user list (extracted from loadUsers)
+function renderUserList() {
+    const userList = document.getElementById('usersList');
+    const authorSelect = document.getElementById('authorSelect');
+    
+    userList.innerHTML = '';
+    authorSelect.innerHTML = '<option value="">Select a user...</option>';
+    
+    if (allUsers.length === 0) {
+        userList.innerHTML = '<li class="empty-state"><p>No users found</p></li>';
+        return;
+    }
+    
+    allUsers.forEach((user) => {
+        // Add to user list
+        const li = document.createElement('li');
+        li.className = 'user-item';
+        li.dataset.userId = user.id;
+        
+        li.innerHTML = `
+            <div class="user-name">${user.name}</div>
+            <div class="user-email">${user.email}</div>
+        `;
+        
+        li.addEventListener('click', () => selectUser(user, li));
+        userList.appendChild(li);
+        
+        // Add to author select
+        const option = document.createElement('option');
+        option.value = user.id;
+        option.textContent = user.name;
+        authorSelect.appendChild(option);
+    });
 }
 
 // Load and display all users

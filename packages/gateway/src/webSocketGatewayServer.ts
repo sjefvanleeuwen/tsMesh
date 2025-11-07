@@ -5,14 +5,14 @@ import { ServiceGateway } from './gateway'
  *
  * Protocol (Binary MessagePack over WebSocket):
  * - Service -> Gateway registration:
- *   { type: 'register', serviceName: string, methods: string[] }
+ *   { type: 'register', serviceName: string, methodNames: string[], version?: string }
  *
  * - Service -> Gateway responses: standard JSON-RPC 2.0 response objects
  *
  * - Client -> Gateway RPC: standard JSON-RPC 2.0 request(s)
  *
  * The gateway keeps two kinds of sockets:
- * - serviceSockets: map serviceName -> ws
+ * - serviceSockets: map serviceKey (name or name@version) -> ws
  * - client sockets: any other connections
  */
 export class WebSocketGatewayServer {
@@ -68,17 +68,21 @@ export class WebSocketGatewayServer {
           }
 
           // Service registration
-          if (msg && msg.type === 'register' && msg.serviceName && Array.isArray(msg.methods)) {
+          if (msg && msg.type === 'register' && msg.serviceName && (Array.isArray(msg.methodNames) || Array.isArray(msg.methods))) {
             const serviceName = msg.serviceName
-            const methods: string[] = msg.methods
+            const version = msg.version
+            const methods: string[] = msg.methodNames || msg.methods // Support both old and new field names
+
+            // Service key includes version if provided (e.g., 'user' or 'user@1.0.0')
+            const serviceKey = version ? `${serviceName}@${version}` : serviceName
 
             // Keep socket reference
-            this.serviceSockets.set(serviceName, socket)
+            this.serviceSockets.set(serviceKey, socket)
 
             // Register in gateway internal index for stats / discovery
-            this.gateway.registerService({ serviceName, methodNames: methods, transport: { /* placeholder */ } as any })
+            this.gateway.registerService({ serviceName, version, methodNames: methods, transport: { /* placeholder */ } as any })
 
-            console.log(`✓ Registered service '${serviceName}' via socket (${methods.length} methods)`)
+            console.log(`✓ Registered service '${serviceKey}' via socket (${methods.length} methods)`)
             console.log(`  Services available: ${Array.from(this.serviceSockets.keys()).join(', ')}`)
             return
           }
@@ -188,17 +192,50 @@ export class WebSocketGatewayServer {
   }
 
   private async routeRequest(request: any): Promise<any> {
-    // Expect method like 'service.methodName'
+    // Expect method like 'service.methodName' or 'service@version.methodName'
     if (!request || typeof request.method !== 'string') {
       return { jsonrpc: '2.0', error: { code: -32600, message: 'Invalid Request' }, id: request?.id ?? null }
     }
 
-    const [serviceName] = request.method.split('.')
-    const svc = this.serviceSockets.get(serviceName)
-    if (!svc) {
+    const methodName = request.method // full method name like 'user.getById' or 'user@1.0.0.getById'
+    
+    // Parse the method name carefully to handle versions with dots
+    // Look for the pattern: service[@version].methodName
+    // We need to find the LAST dot before the method name
+    const lastDotIndex = methodName.lastIndexOf('.')
+    if (lastDotIndex === -1) {
+      return { jsonrpc: '2.0', error: { code: -32600, message: 'Invalid method format' }, id: request.id }
+    }
+    
+    // Try to find the service:
+    // 1. First, check if the method maps directly to a versioned service (explicit version in call)
+    // 2. If not, extract the service name and try to resolve it via config
+    let serviceKey = this.gateway.findServiceForMethod(methodName)
+    
+    if (!serviceKey) {
+      // Extract service name and try to resolve via config
+      const serviceNameMatch = methodName.match(/^([^.@]+)(?:@[^.]+)?\./)
+      const serviceName = serviceNameMatch ? serviceNameMatch[1] : methodName.split('.')[0]
+      
+      // Try to resolve the service name through config
+      serviceKey = this.gateway.resolveServiceName(serviceName)
+    }
+    
+    if (!serviceKey) {
       const available = Array.from(this.serviceSockets.keys())
+      // Extract service name for error message (everything before first dot or @)
+      const serviceNameMatch = methodName.match(/^([^.@]+)(?:@[^.]+)?\./)
+      const serviceName = serviceNameMatch ? serviceNameMatch[1] : methodName.split('.')[0]
       console.log(`🚨 Request for service '${serviceName}' but not available. Available: ${available.join(', ') || '(none)'}`)
       return { jsonrpc: '2.0', error: { code: -32601, message: `Service not available: ${serviceName}` }, id: request.id }
+    }
+
+    const svc = this.serviceSockets.get(serviceKey)
+    if (!svc) {
+      // Service key found but socket not connected
+      const available = Array.from(this.serviceSockets.keys())
+      console.log(`🚨 Service '${serviceKey}' registered but socket disconnected. Available: ${available.join(', ') || '(none)'}`)
+      return { jsonrpc: '2.0', error: { code: -32000, message: `Service unavailable: ${serviceKey}` }, id: request.id }
     }
 
     // Forward request to service socket and wait for response with timeout.

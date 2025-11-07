@@ -29,9 +29,9 @@ class PostService {
   }
 }
 
-// Start the service using the factory
+// Start the service using the factory with explicit version
 const postService = new PostService()
-startService('post', postService).catch((err: any) => {
+startService('post', postService, { version: '1.0.0' }).catch((err: any) => {
   console.error('Failed to start Post Service:', err)
   setTimeout(() => process.exit(1), 500)
 })

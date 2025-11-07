@@ -1,0 +1,49 @@
+# Gateway Configuration - Service Version Routing
+#
+# This configuration file defines which service versions are used by the gateway.
+# When clients call a service method (e.g., user.listAll), the gateway uses
+# these mappings to route to the specific versioned service (e.g., user@1.0.0).
+#
+# Multiple profiles can be defined for different deployment scenarios:
+# - "default": Uses user@1.0.0 (basic operations)
+# - "v2": Uses user@2.0.0 (includes search capability)
+#
+# The active profile determines which versions services use.
+# To switch profiles, change the 'activeProfile' setting below.
+
+# Active profile - change this to switch between v1 and v2 deployments
+activeProfile: "default"
+
+# Configuration profiles
+profiles:
+  # Profile 1: Default (v1.0.0 - stable, no search)
+  default:
+    description: "Stable v1.0.0 with basic user operations"
+    services:
+      user:
+        defaultVersion: "1.0.0"
+      login:
+        defaultVersion: "1.0.0"
+      post:
+        defaultVersion: "1.0.0"
+      comment:
+        defaultVersion: "1.0.0"
+
+  # Profile 2: V2 (user@2.0.0 with search capability)
+  v2:
+    description: "Enhanced v2.0.0 with user search capability"
+    services:
+      user:
+        defaultVersion: "2.0.0"  # Upgraded to v2 with search!
+      login:
+        defaultVersion: "1.0.0"  # Login stays on v1 (compatible)
+      post:
+        defaultVersion: "1.0.0"  # Post stays on v1
+      comment:
+        defaultVersion: "1.0.0"  # Comment stays on v1
+
+# Future enhancements:
+# - Per-client routing based on API key or headers
+# - Gradual canary deployments (e.g., 10% traffic to v2, 90% to v1)
+# - Feature flags for specific methods
+# - A/B testing with version splits

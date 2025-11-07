@@ -12,18 +12,21 @@ export interface ServiceClientOptions {
   serviceName: string
   serviceInstance: any
   gatewayUrl?: string
+  version?: string
   onError?: (error: Error) => void
 }
 
 export class ServiceClient {
   private serviceName: string
   private serviceInstance: any
+  private version?: string
   private gatewayUrl: string
   private socket: any
 
   constructor(options: ServiceClientOptions) {
     this.serviceName = options.serviceName
     this.serviceInstance = options.serviceInstance
+    this.version = options.version
     this.gatewayUrl = options.gatewayUrl || 'ws://localhost:4000'
     if (options.onError) {
       // onError callback available for custom error handling in subclasses
@@ -94,10 +97,13 @@ export class ServiceClient {
 
       if (connected) {
         console.log('🔌 Connected to gateway, sending registration...')
-        const registerMsg = {
+        const registerMsg: any = {
           type: 'register',
           serviceName: this.serviceName,
-          methods: methodNames
+          methodNames: methodNames
+        }
+        if (this.version) {
+          registerMsg.version = this.version
         }
         try {
           this.socket.send(msgpackr.pack(registerMsg))

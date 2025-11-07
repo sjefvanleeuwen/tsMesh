@@ -1,9 +1,15 @@
 import { startService, applyAuthMiddleware, getAuthContext } from '../../../packages/runtime/src/index'
 
 /**
- * User Service - Self-Registering with Auth
+ * User Service V1 - Self-Registering with Auth
  * 
- * Demonstrates configuration-based authorization
+ * Demonstrates service versioning - this is the v1.0.0 baseline
+ * A v2 version (userServiceV2.ts) adds searchUsers capability
+ * 
+ * Usage:
+ * ts-node userService.ts  (defaults to v1.0.0)
+ * or to run v2 instead:
+ * npx tsx userServiceV2.ts
  */
 
 class UserService {
@@ -88,8 +94,8 @@ const authConfig = [
 // Apply auth middleware to service
 applyAuthMiddleware(userService, authConfig)
 
-// Start the service using the factory
-startService('user', userService).catch((err) => {
+// Start the service with v1.0.0 version
+startService('user', userService, { version: '1.0.0' }).catch((err) => {
   console.error('Failed to start User Service:', err)
   setTimeout(() => process.exit(1), 500)
 })

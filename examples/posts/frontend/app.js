@@ -640,6 +640,10 @@ function renderTelemetryUI(telemetryData) {
         if (telemetryData && typeof telemetryData === 'object') {
             for (const key in telemetryData) {
                 const snapshot = telemetryData[key];
+                // Skip telemetry service itself
+                if (snapshot && snapshot.serviceName === 'telemetry') {
+                    continue;
+                }
                 if (snapshot && snapshot.metrics && typeof snapshot.metrics === 'object') {
                     Object.assign(flatMetrics, snapshot.metrics);
                 }
@@ -656,6 +660,10 @@ function renderTelemetryUI(telemetryData) {
                 const activeServices = new Set();
                 if (registry && registry.services) {
                     registry.services.forEach(svc => {
+                        // Skip telemetry service
+                        if (svc.name === 'telemetry') {
+                            return;
+                        }
                         const key = svc.version ? `${svc.name}@${svc.version}` : svc.name;
                         activeServices.add(key);
                         console.log(`  Added service: ${key}`);
@@ -774,6 +782,11 @@ function renderTelemetryMetrics(flatMetrics) {
             
             Object.keys(serviceGroups).sort().forEach(serviceKey => {
                 const group = serviceGroups[serviceKey];
+                // Skip telemetry service from UI
+                if (group.serviceName === 'telemetry') {
+                    return;
+                }
+                
                 const expandId = `expand-${serviceKey}`;
                 
                 let totalRequests = 0;

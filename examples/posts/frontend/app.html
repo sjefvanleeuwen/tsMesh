@@ -6,7 +6,10 @@
     <title>tsMesh Ops</title>
     <link rel="stylesheet" href="app.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
     <script>
+        // Initialize mermaid for diagram rendering
+        mermaid.initialize({ startOnLoad: true, theme: 'default' });
         // Check authentication on page load
         window.addEventListener('load', () => {
             const authToken = localStorage.getItem('authToken');
@@ -50,6 +53,7 @@
             const configView = document.getElementById('configView');
             const feedView = document.getElementById('feedView');
             const telemetryView = document.getElementById('telemetryView');
+            const wikiView = document.getElementById('wikiView');
             
             // Clear any existing telemetry refresh interval
             if (telemetryRefreshInterval) {
@@ -64,6 +68,7 @@
             feedView.style.display = 'none';
             configView.style.display = 'none';
             if (telemetryView) telemetryView.style.display = 'none';
+            if (wikiView) wikiView.style.display = 'none';
             
             if (view === 'feed') {
                 feedView.style.display = 'flex';
@@ -75,6 +80,11 @@
                     telemetryView.style.display = 'block';
                     // Start telemetry streaming (replaces polling)
                     streamTelemetry();
+                }
+            } else if (view === 'wiki') {
+                if (wikiView) {
+                    wikiView.style.display = 'flex';
+                    loadWiki();
                 }
             }
             closeNavMenu();
@@ -347,6 +357,134 @@
                 closeNavMenu();
             }
         });
+
+        // Wiki System - Markdown with Mermaid support
+        async function loadWiki() {
+            try {
+                // Get wiki page list
+                const request = {
+                    jsonrpc: '2.0',
+                    method: 'wiki.listPages',
+                    params: {},
+                    id: Math.random()
+                };
+                const response = await transport.call(request);
+                const pages = response?.result || [];
+                
+                // Render wiki sidebar with page list
+                const pagesList = document.getElementById('wikiPagesList');
+                if (pages.length === 0) {
+                    pagesList.innerHTML = '<p style="color: #999;">No pages available</p>';
+                } else {
+                    pagesList.innerHTML = pages.map(page => 
+                        `<button style="padding: 8px 12px; text-align: left; border: 1px solid #ddd; background: white; border-radius: 4px; cursor: pointer; transition: all 0.2s;" 
+                                 onclick="loadWikiPage('${page.slug}')">${page.title}</button>`
+                    ).join('');
+                }
+                
+                // Load first page by default
+                if (pages.length > 0) {
+                    loadWikiPage(pages[0].slug);
+                }
+            } catch (error) {
+                console.error('Failed to load wiki pages:', error);
+                document.getElementById('wikiPagesList').innerHTML = '<p style="color: red;">Failed to load wiki</p>';
+            }
+        }
+
+        async function loadWikiPage(slug) {
+            try {
+                const request = {
+                    jsonrpc: '2.0',
+                    method: 'wiki.getPage',
+                    params: { slug },
+                    id: Math.random()
+                };
+                const response = await transport.call(request);
+                const page = response?.result;
+                
+                if (!page) {
+                    document.getElementById('wikiContent').innerHTML = '<p style="color: red;">Page not found</p>';
+                    return;
+                }
+                
+                // Render markdown with mermaid support
+                const htmlContent = await renderMarkdownWithMermaid(page.content);
+                const wikiContent = document.getElementById('wikiContent');
+                wikiContent.innerHTML = `
+                    <div style="max-width: 900px; margin: 0 auto;">
+                        <h1>${page.title}</h1>
+                        <div class="wiki-metadata" style="font-size: 12px; color: #999; margin-bottom: 20px;">
+                            Updated: ${new Date(page.updatedAt).toLocaleString()}
+                        </div>
+                        <div class="wiki-content" style="line-height: 1.6;">
+                            ${htmlContent}
+                        </div>
+                    </div>
+                `;
+                
+                // Highlight active page in sidebar
+                document.querySelectorAll('#wikiPagesList button').forEach(btn => {
+                    btn.style.background = btn.textContent.toLowerCase().includes(page.title.toLowerCase()) ? '#e3f2fd' : 'white';
+                });
+                
+                // After content is rendered, initialize mermaid diagrams
+                if (typeof mermaid !== 'undefined') {
+                    mermaid.contentLoaded();
+                }
+            } catch (error) {
+                console.error('Failed to load wiki page:', error);
+                document.getElementById('wikiContent').innerHTML = '<p style="color: red;">Failed to load page</p>';
+            }
+        }
+
+        async function renderMarkdownWithMermaid(markdown) {
+            // Simple markdown renderer with mermaid support
+            let html = markdown;
+            
+            // Process mermaid code blocks
+            const mermaidRegex = /```mermaid\n([\s\S]*?)```/g;
+            let mermaidCount = 0;
+            html = html.replace(mermaidRegex, (match, content) => {
+                mermaidCount++;
+                return `<div class="mermaid" id="mermaid-${mermaidCount}">\n${content}\n</div>`;
+            });
+            
+            // Process code blocks (non-mermaid)
+            html = html.replace(/```(\w+)?\n([\s\S]*?)```/g, (match, lang, content) => {
+                return `<pre style="background: #f5f5f5; padding: 12px; border-radius: 4px; overflow-x: auto;"><code class="language-${lang || 'text'}">${escapeHtml(content)}</code></pre>`;
+            });
+            
+            // Process inline code
+            html = html.replace(/`([^`]+)`/g, '<code style="background: #f0f0f0; padding: 2px 6px; border-radius: 3px; font-family: monospace;">$1</code>');
+            
+            // Process headings
+            html = html.replace(/^### (.*?)$/gm, '<h3 style="margin-top: 24px; margin-bottom: 12px; font-size: 18px;">$1</h3>');
+            html = html.replace(/^## (.*?)$/gm, '<h2 style="margin-top: 32px; margin-bottom: 16px; font-size: 24px;">$1</h2>');
+            html = html.replace(/^# (.*?)$/gm, '<h1 style="margin-top: 32px; margin-bottom: 16px; font-size: 32px;">$1</h1>');
+            
+            // Process bold and italic
+            html = html.replace(/\*\*\*(.*?)\*\*\*/g, '<strong><em>$1</em></strong>');
+            html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+            
+            // Process lists
+            html = html.replace(/^\* (.*?)$/gm, '<li>$1</li>');
+            html = html.replace(/(<li>.*<\/li>)/s, '<ul style="margin: 12px 0; padding-left: 24px;">$1</ul>');
+            
+            // Process line breaks
+            html = html.replace(/\n\n/g, '</p><p>');
+            html = '<p>' + html + '</p>';
+            html = html.replace(/<p><\/p>/g, '');
+            
+            return html;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
     </script>
 </head>
 <body>
@@ -362,6 +500,7 @@
                     <button onclick="switchView('feed')">📰 Feed</button>
                     <button onclick="switchView('config')">⚙️ Gateway Config</button>
                     <button onclick="switchView('telemetry')">📊 Telemetry</button>
+                    <button onclick="switchView('wiki')">📚 Wiki</button>
                 </div>
             </div>
         </div>
@@ -485,6 +624,22 @@
             <!-- Metrics Cards Section -->
             <div id="telemetryContent" class="telemetry-display">
                 <div class="loading">Loading telemetry data...</div>
+            </div>
+        </div>
+
+        <!-- Wiki View -->
+        <div id="wikiView" style="display: none; padding: 0; overflow: hidden; flex-direction: row; height: 100%;">
+            <!-- Wiki Sidebar -->
+            <div id="wikiSidebar" style="width: 250px; border-right: 1px solid #ddd; overflow-y: auto; background: #f9f9f9; padding: 20px;">
+                <h3>📚 Wiki Pages</h3>
+                <div id="wikiPagesList" style="display: flex; flex-direction: column; gap: 8px;">
+                    <div class="loading">Loading wiki pages...</div>
+                </div>
+            </div>
+            
+            <!-- Wiki Content Area -->
+            <div id="wikiContent" style="flex: 1; overflow-y: auto; padding: 20px;">
+                <div class="loading">Select a page to read</div>
             </div>
         </div>
     </main>

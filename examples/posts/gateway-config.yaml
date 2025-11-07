@@ -12,7 +12,7 @@
 # To switch profiles, change the 'activeProfile' setting below.
 
 # Active profile - change this to switch between v1 and v2 deployments
-activeProfile: "default"
+activeProfile: "v2"
 
 # Configuration profiles
 profiles:
@@ -20,6 +20,8 @@ profiles:
   default:
     description: "Stable v1.0.0 with basic user operations"
     services:
+      telemetry:
+        defaultVersion: "1.0.0"
       user:
         defaultVersion: "1.0.0"
       login:
@@ -33,6 +35,8 @@ profiles:
   v2:
     description: "Enhanced v2.0.0 with user search capability"
     services:
+      telemetry:
+        defaultVersion: "1.0.0"  # Telemetry stays on v1
       user:
         defaultVersion: "2.0.0"  # Upgraded to v2 with search!
       login:

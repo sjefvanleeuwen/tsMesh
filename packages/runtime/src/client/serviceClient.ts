@@ -8,6 +8,8 @@
  * 4. Graceful shutdown on signals
  */
 
+import { Telemetry } from '../telemetry/Telemetry'
+
 export interface ServiceClientOptions {
   serviceName: string
   serviceInstance: any
@@ -111,6 +113,10 @@ export class ServiceClient {
           console.error('Failed to send registration:', err)
         }
         console.log('✓ Registration sent')
+        
+        // Start telemetry reporter (sends metrics to gateway every 5 seconds)
+        this.startTelemetryReporter()
+        
         return
       }
 
@@ -143,11 +149,23 @@ export class ServiceClient {
           return
         }
 
+        let startTime = 0
         try {
+          startTime = Date.now()
           const result = await fn.call(this.serviceInstance, msg.params || {})
+          const duration = Date.now() - startTime
+          
+          // Record successful call to telemetry
+          Telemetry.recordCall(method, this.serviceName, duration, true, undefined, this.version)
+          
           const response = { jsonrpc: '2.0', result, id: msg.id }
           this.socket.send(msgpackr.pack(response))
         } catch (err: any) {
+          const duration = Date.now() - startTime
+          
+          // Record failed call to telemetry
+          Telemetry.recordCall(method, this.serviceName, duration, false, err?.message, this.version)
+          
           const response = {
             jsonrpc: '2.0',
             error: { code: -32603, message: err?.message || 'Internal error' },
@@ -159,6 +177,60 @@ export class ServiceClient {
     } catch (err) {
       // ignore malformed messages
     }
+  }
+
+  private startTelemetryReporter(): void {
+    // Report telemetry to TelemetryService every 5 seconds
+    // Services invoke TelemetryService like any other service
+    // EXCEPT: TelemetryService itself doesn't report (no circular telemetry)
+    
+    // Skip telemetry reporting if this IS the telemetry service
+    if (this.serviceName === 'telemetry') {
+      console.log(`ℹ️  ${this.serviceName} service: skipping telemetry reporting (no self-reporting)`)
+      return
+    }
+    
+    setInterval(async () => {
+      try {
+        const allMetrics = Telemetry.getAllMetrics()
+        
+        // Filter to only include metrics for THIS service and version
+        const filteredMetrics: Record<string, any> = {}
+        const servicePrefix = this.version 
+          ? `${this.serviceName}@${this.version}.` 
+          : `${this.serviceName}.`
+        
+        for (const [key, metric] of Object.entries(allMetrics)) {
+          if (key.startsWith(servicePrefix)) {
+            filteredMetrics[key] = metric
+          }
+        }
+        
+        // Only send if we have metrics to report
+        if (Object.keys(filteredMetrics).length === 0) {
+          return
+        }
+        
+        console.log(`📤 ${this.serviceName}@${this.version} sending telemetry: ${Object.keys(filteredMetrics).length} methods tracked`)
+        
+        const msgpackr = await import('msgpackr')
+        // Send to TelemetryService via standard JSON-RPC (service calls it like any other service)
+        const telemetryCall = {
+          jsonrpc: '2.0',
+          method: 'telemetry.recordMetrics',
+          params: {
+            serviceName: this.serviceName,
+            version: this.version,
+            metrics: filteredMetrics
+          },
+          id: Math.random()
+        }
+        
+        this.socket?.send?.(msgpackr.pack(telemetryCall))
+      } catch (err) {
+        // Silently ignore telemetry send errors
+      }
+    }, 5000)
   }
 
   private setupGracefulShutdown(): void {

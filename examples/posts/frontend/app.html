@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>tsMesh Ops</title>
     <link rel="stylesheet" href="app.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
     <script>
         // Check authentication on page load
         window.addEventListener('load', () => {
@@ -42,18 +43,39 @@
             navMenu.classList.remove('open');
         }
 
+        let telemetryRefreshInterval = null;
+
         function switchView(view) {
             const mainContent = document.getElementById('mainContent');
             const configView = document.getElementById('configView');
             const feedView = document.getElementById('feedView');
+            const telemetryView = document.getElementById('telemetryView');
+            
+            // Clear any existing telemetry refresh interval
+            if (telemetryRefreshInterval) {
+                clearInterval(telemetryRefreshInterval);
+                telemetryRefreshInterval = null;
+            }
+            
+            // Stop telemetry streaming when leaving telemetry view
+            stopTelemetryStream();
+            
+            // Hide all views
+            feedView.style.display = 'none';
+            configView.style.display = 'none';
+            if (telemetryView) telemetryView.style.display = 'none';
             
             if (view === 'feed') {
                 feedView.style.display = 'flex';
-                configView.style.display = 'none';
             } else if (view === 'config') {
-                feedView.style.display = 'none';
                 configView.style.display = 'block';
                 loadGatewayConfig();
+            } else if (view === 'telemetry') {
+                if (telemetryView) {
+                    telemetryView.style.display = 'block';
+                    // Start telemetry streaming (replaces polling)
+                    streamTelemetry();
+                }
             }
             closeNavMenu();
         }
@@ -71,6 +93,43 @@
                 const registry = await registryRes.json();
                 const health = await healthRes.json();
 
+                // Get initial telemetry metrics to show request counts
+                let serviceRequestCounts = {};
+                try {
+                    // Use the global transport (websocket) from app.js
+                    const request = {
+                        jsonrpc: '2.0',
+                        method: 'telemetry.getMetrics',
+                        params: {},
+                        id: Math.random()
+                    };
+                    const response = await transport.call(request);
+                    
+                    const metricsData = response?.result || {};
+                    console.log('📊 Raw telemetry data:', metricsData);
+                    
+                    // Aggregate request counts by service
+                    // metricsData structure: { "serviceName@version": { metrics: { method: { totalRequests: N } } } }
+                    Object.entries(metricsData).forEach(([serviceKey, snapshot]) => {
+                        // Skip telemetry service from the overview
+                        if (snapshot && snapshot.serviceName === 'telemetry') {
+                            return;
+                        }
+                        if (snapshot && snapshot.metrics && typeof snapshot.metrics === 'object') {
+                            let totalForService = 0;
+                            // Sum all totalRequests across all methods in this service
+                            Object.values(snapshot.metrics).forEach((methodMetrics) => {
+                                totalForService += methodMetrics.totalRequests || 0;
+                            });
+                            serviceRequestCounts[serviceKey] = totalForService;
+                            console.log(`📊 Service ${serviceKey}: total requests = ${totalForService}`);
+                        }
+                    });
+                    console.log('📊 Service request counts from telemetry:', serviceRequestCounts);
+                } catch (e) {
+                    console.warn('Could not fetch telemetry metrics:', e);
+                }
+                
                 const configContent = document.getElementById('configContent');
                 
                 // Create formatted display
@@ -146,23 +205,30 @@
                 html += '</ul>';
                 html += '</div>';
 
-                // Services
+                // Services - with id to update request counts dynamically
                 html += '<div class="registry-section">';
                 html += '<h3>🚀 Registered Services</h3>';
                 if (registry.services.length === 0) {
                     html += '<p style="color: #999;">No services currently registered</p>';
                 } else {
-                    html += '<table class="services-table">';
+                    html += '<table class="services-table" id="configServicesTable">';
                     html += '<thead><tr><th>Service</th><th>Version</th><th>Methods</th><th>Requests</th><th>Registered</th></tr></thead>';
-                    html += '<tbody>';
+                    html += '<tbody id="configServicesBody">';
                     registry.services.forEach(svc => {
+                        // Skip telemetry service from UI
+                        if (svc.name === 'telemetry') {
+                            return;
+                        }
                         const methods = svc.methods.join(', ');
                         const registered = new Date(svc.registeredAt).toLocaleTimeString();
-                        html += `<tr>`;
+                        // Get request count from telemetry data
+                        const serviceKey = `${svc.name}@${svc.version || '1.0.0'}`;
+                        const requestCount = serviceRequestCounts[serviceKey] || 0;
+                        html += `<tr data-service="${serviceKey}">`;
                         html += `  <td><strong>${svc.name}</strong></td>`;
                         html += `  <td>${svc.version || 'N/A'}</td>`;
                         html += `  <td><small>${methods}</small></td>`;
-                        html += `  <td>${svc.requestCount}</td>`;
+                        html += `  <td class="request-count-cell">${requestCount}</td>`;
                         html += `  <td><small>${registered}</small></td>`;
                         html += `</tr>`;
                     });
@@ -191,10 +257,80 @@
 
                 html += '</div>';
                 configContent.innerHTML = html;
+                
+                // Start streaming telemetry updates for request counts
+                streamConfigTelemetry();
             } catch (error) {
                 const configContent = document.getElementById('configContent');
                 configContent.innerHTML = '<div class="error-box">Failed to load gateway configuration: ' + error.message + '</div>';
             }
+        }
+
+        // Stream telemetry updates on config page
+        let configTelemetryListener = null;
+        
+        async function streamConfigTelemetry() {
+            try {
+                // Get initial metrics using websocket transport
+                const request = {
+                    jsonrpc: '2.0',
+                    method: 'telemetry.getMetrics',
+                    params: {},
+                    id: Math.random()
+                };
+                const response = await transport.call(request);
+                updateConfigRequestCounts(response?.result || {});
+                
+                // Poll for updates every 1 second using the same websocket transport
+                if (configTelemetryListener) clearInterval(configTelemetryListener);
+                configTelemetryListener = setInterval(async () => {
+                    try {
+                        const req = {
+                            jsonrpc: '2.0',
+                            method: 'telemetry.getMetrics',
+                            params: {},
+                            id: Math.random()
+                        };
+                        const res = await transport.call(req);
+                        updateConfigRequestCounts(res?.result || {});
+                    } catch (e) {
+                        console.warn('Config telemetry poll error:', e);
+                    }
+                }, 1000);
+            } catch (e) {
+                console.warn('Could not stream config telemetry:', e);
+            }
+        }
+        
+        function updateConfigRequestCounts(telemetryMetrics) {
+            // Aggregate request counts by service
+            // telemetryMetrics structure: { "serviceName@version": { metrics: { method: { totalRequests: N } } } }
+            const serviceRequestCounts = {};
+            Object.entries(telemetryMetrics || {}).forEach(([serviceKey, snapshot]) => {
+                // Skip telemetry service from the overview
+                if (snapshot && snapshot.serviceName === 'telemetry') {
+                    return;
+                }
+                if (snapshot && snapshot.metrics && typeof snapshot.metrics === 'object') {
+                    let totalForService = 0;
+                    // Sum all totalRequests across all methods in this service
+                    Object.values(snapshot.metrics).forEach((methodMetrics) => {
+                        totalForService += methodMetrics.totalRequests || 0;
+                    });
+                    serviceRequestCounts[serviceKey] = totalForService;
+                }
+            });
+            
+            // Update each row in the config services table
+            const rows = document.querySelectorAll('#configServicesBody tr');
+            rows.forEach(row => {
+                const serviceKey = row.getAttribute('data-service');
+                const requestCount = serviceRequestCounts[serviceKey] || 0;
+                const cell = row.querySelector('.request-count-cell');
+                if (cell) {
+                    cell.textContent = requestCount;
+                }
+            });
         }
 
         // Close menu when clicking outside
@@ -225,6 +361,7 @@
                 <div id="navMenu" class="nav-menu">
                     <button onclick="switchView('feed')">📰 Feed</button>
                     <button onclick="switchView('config')">⚙️ Gateway Config</button>
+                    <button onclick="switchView('telemetry')">📊 Telemetry</button>
                 </div>
             </div>
         </div>
@@ -314,6 +451,40 @@
             <h2>⚙️ Gateway Configuration</h2>
             <div id="configContent" class="config-display">
                 <div class="loading">Loading configuration...</div>
+            </div>
+        </div>
+
+        <!-- Telemetry View -->
+        <div id="telemetryView" style="display: none; padding: 20px; overflow-y: auto;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2>📊 Service Telemetry</h2>
+                <button onclick="loadTelemetry()" style="padding: 8px 16px; background: #2196f3; color: white; border: none; border-radius: 4px; cursor: pointer;">🔄 Refresh</button>
+            </div>
+            
+            <!-- Charts Section -->
+            <div style="background: white; border: 1px solid #ddd; border-radius: 6px; padding: 20px; margin-bottom: 20px;">
+                <h3 style="margin-top: 0;">Request Trends</h3>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div>
+                        <canvas id="requestsChart"></canvas>
+                    </div>
+                    <div>
+                        <canvas id="latencyChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Multi-Service Comparison Chart -->
+            <div style="background: white; border: 1px solid #ddd; border-radius: 6px; padding: 20px; margin-bottom: 20px;">
+                <h3 style="margin-top: 0;">Service Comparison (Requests by Service)</h3>
+                <div>
+                    <canvas id="serviceComparisonChart"></canvas>
+                </div>
+            </div>
+            
+            <!-- Metrics Cards Section -->
+            <div id="telemetryContent" class="telemetry-display">
+                <div class="loading">Loading telemetry data...</div>
             </div>
         </div>
     </main>

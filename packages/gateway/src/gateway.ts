@@ -46,6 +46,7 @@ export class ServiceGateway {
   private availableProfiles: Map<string, any> = new Map() // Profiles from config
   private currentProfile: string = 'default'
   private serviceVersions: Map<string, Set<string>> = new Map() // Maps 'user' -> ['1.0.0', '2.0.0']
+  public serviceTelemetry: Map<string, any> = new Map() // Telemetry data from services
 
   /**
    * Register a service with the gateway
